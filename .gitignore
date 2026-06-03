@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+*.log
+.env
+.env.local
+.DS_Store
+coverage/
+# image proxy cache (mounted as a volume in production)
+data/
+frontend/dist/
+backend/dist/

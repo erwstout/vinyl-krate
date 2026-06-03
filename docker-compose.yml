@@ -1,0 +1,40 @@
+services:
+  app:
+    build: .
+    image: vinyl-krate:latest
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://vinyl:${POSTGRES_PASSWORD:-vinyl}@db:5432/vinylkrate
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      DISCOGS_TOKEN: ${DISCOGS_TOKEN:-}
+      DISCOGS_USER_AGENT: ${DISCOGS_USER_AGENT:-vinyl-krate/0.1}
+      IMAGE_CACHE_DIR: /data/images
+    volumes:
+      - krate-images:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vinyl
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vinyl}
+      POSTGRES_DB: vinylkrate
+    volumes:
+      - krate-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vinyl -d vinylkrate"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  krate-db:
+  krate-images:

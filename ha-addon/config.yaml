@@ -1,0 +1,51 @@
+# Home Assistant add-on manifest.
+#
+# vinyl-krate needs a Postgres database, which a single add-on container does
+# not provide. Two supported options:
+#   1. Install the community "PostgreSQL" add-on and point DATABASE_URL at it.
+#   2. Run the bundled docker-compose stack elsewhere and use HA only as a
+#      reverse-proxy via ingress.
+#
+# This manifest covers option 1: HA runs the app image and you supply the DB URL.
+name: Vinyl Krate
+version: "0.1.0"
+slug: vinyl_krate
+description: Self-hosted vinyl record library — scan a barcode, build your krate.
+url: https://github.com/erwstout/vinyl-krate
+arch:
+  - aarch64
+  - amd64
+init: false
+
+# Ingress: HA terminates auth + TLS and proxies to the app on this internal
+# port. The backend reads the X-Ingress-Path header to render correct asset and
+# API URLs, so no extra configuration is needed for the UI to work behind the
+# HA sidebar.
+ingress: true
+ingress_port: 8080
+panel_icon: mdi:album
+panel_title: Krate
+
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: Direct access (optional; ingress is preferred)
+
+options:
+  database_url: "postgres://vinyl:vinyl@core-postgres:5432/vinylkrate"
+  jwt_secret: ""
+  admin_username: "admin"
+  admin_password: ""
+  discogs_token: ""
+  discogs_user_agent: "vinyl-krate/0.1 +homeassistant"
+
+schema:
+  database_url: "str"
+  jwt_secret: "password"
+  admin_username: "str"
+  admin_password: "password"
+  discogs_token: "str?"
+  discogs_user_agent: "str?"
+
+map:
+  - addon_config:rw
