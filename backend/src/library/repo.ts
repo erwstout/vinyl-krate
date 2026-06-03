@@ -1,5 +1,11 @@
 import { query } from "../db/pool.js";
 
+export interface TracklistTrack {
+  position: string;
+  title: string;
+  duration?: string;
+}
+
 export interface ReleaseRow {
   id: number;
   discogs_release_id: number | null;
@@ -18,6 +24,8 @@ export interface ReleaseRow {
   notes: string | null;
   rating: number | null;
   added_at: string;
+  /** Present only on single-record fetches (extracted from discogs_data). */
+  tracklist?: TracklistTrack[];
 }
 
 export interface NewRelease {
@@ -74,7 +82,13 @@ export async function listReleases(opts: {
 
 export async function getReleaseById(id: number): Promise<ReleaseRow | null> {
   const { rows } = await query<ReleaseRow>(
-    `SELECT ${SELECT_COLS} FROM releases WHERE id = $1`,
+    `SELECT ${SELECT_COLS},
+            COALESCE(
+              (SELECT jsonb_agg(t ORDER BY ordinality)
+               FROM jsonb_array_elements(discogs_data->'tracklist') WITH ORDINALITY AS t),
+              '[]'::jsonb
+            ) AS tracklist
+     FROM releases WHERE id = $1`,
     [id],
   );
   return rows[0] ?? null;

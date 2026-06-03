@@ -5,12 +5,13 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Divider,
   Input,
   Modal,
   SectionLabel,
 } from "@buschschwick/uac-ui";
 import { api, imageUrl } from "../api/client";
-import type { Release } from "../types";
+import type { Release, TracklistTrack } from "../types";
 
 export function ReleaseDetailPage() {
   const { id } = useParams();
@@ -50,9 +51,7 @@ export function ReleaseDetailPage() {
   async function rate(value: number) {
     if (!release) return;
     const next = release.rating === value ? 0 : value;
-    const { release: updated } = await api.updateRelease(release.id, {
-      rating: next,
-    });
+    const { release: updated } = await api.updateRelease(release.id, { rating: next });
     setRelease(updated);
   }
 
@@ -76,7 +75,7 @@ export function ReleaseDetailPage() {
           {error ?? "Not found"}
         </Box>
         <Button variant="outlined" onClick={() => navigate("/")}>
-          ← Back to krate
+          Back to krate
         </Button>
       </Box>
     );
@@ -93,7 +92,7 @@ export function ReleaseDetailPage() {
         sx={{ alignSelf: "flex-start" }}
         onClick={() => navigate("/")}
       >
-        ← Krate
+        Krate
       </Button>
 
       <Box
@@ -119,13 +118,7 @@ export function ReleaseDetailPage() {
 
       <Box>
         <Box sx={{ fontFamily: "monospace", fontSize: 18 }}>{release.title}</Box>
-        <Box
-          sx={{
-            fontFamily: "monospace",
-            fontSize: 14,
-            color: "rgba(255,255,255,0.6)",
-          }}
-        >
+        <Box sx={{ fontFamily: "monospace", fontSize: 14, color: "rgba(255,255,255,0.6)" }}>
           {release.artist || "Unknown artist"}
         </Box>
       </Box>
@@ -149,6 +142,10 @@ export function ReleaseDetailPage() {
         </Box>
       )}
 
+      {release.tracklist && release.tracklist.length > 0 && (
+        <Tracklist tracks={release.tracklist} />
+      )}
+
       <Box>
         <SectionLabel>Rating</SectionLabel>
         <Box sx={{ display: "flex", gap: 0.5, mt: 0.5, fontSize: 22 }}>
@@ -162,13 +159,10 @@ export function ReleaseDetailPage() {
               sx={{
                 cursor: "pointer",
                 fontFamily: "monospace",
-                color:
-                  (release.rating ?? 0) >= n
-                    ? "#fff"
-                    : "rgba(255,255,255,0.25)",
+                color: (release.rating ?? 0) >= n ? "#fff" : "rgba(255,255,255,0.25)",
               }}
             >
-              ★
+              {"★"}
             </Box>
           ))}
         </Box>
@@ -184,11 +178,11 @@ export function ReleaseDetailPage() {
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           onBlur={saveNotes}
-          placeholder="Pressing notes, condition, where you found it…"
+          placeholder="Pressing notes, condition, where you found it..."
         />
         {saving && (
           <Box sx={{ fontFamily: "monospace", fontSize: 10, opacity: 0.5, mt: 0.5 }}>
-            saving…
+            saving...
           </Box>
         )}
       </Box>
@@ -202,7 +196,7 @@ export function ReleaseDetailPage() {
           target="_blank"
           rel="noreferrer"
         >
-          View on Discogs ↗
+          View on Discogs
         </Button>
       )}
 
@@ -222,14 +216,10 @@ export function ReleaseDetailPage() {
       >
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Box sx={{ fontFamily: "monospace", fontSize: 13 }}>
-            Remove “{release.title}” from your krate? This can't be undone.
+            Remove {JSON.stringify(release.title)} from your krate? This cannot be undone.
           </Box>
           <Box sx={{ display: "flex", gap: 1 }}>
-            <Button
-              variant="outlined"
-              fullWidth
-              onClick={() => setConfirmDelete(false)}
-            >
+            <Button variant="outlined" fullWidth onClick={() => setConfirmDelete(false)}>
               Cancel
             </Button>
             <Button
@@ -243,6 +233,130 @@ export function ReleaseDetailPage() {
           </Box>
         </Box>
       </Modal>
+    </Box>
+  );
+}
+
+/**
+ * Renders the tracklist grouped by vinyl side (A, B, C...). Tracks whose
+ * position starts with a letter get a side divider header. Purely numeric or
+ * empty positions render flat. Discogs heading tracks (empty position, non-empty
+ * title) are shown as section labels rather than numbered rows.
+ */
+function Tracklist({ tracks }: { tracks: TracklistTrack[] }) {
+  function sideOf(pos: string): string | null {
+    const m = /^([A-Za-z])/.exec(pos.trim());
+    return m ? m[1].toUpperCase() : null;
+  }
+
+  const hasSides = tracks.some((t) => sideOf(t.position) !== null);
+  let lastSide: string | null = null;
+
+  return (
+    <Box>
+      <SectionLabel>Tracklist</SectionLabel>
+      <Box sx={{ mt: 0.75 }}>
+        {tracks.map((track, i) => {
+          const side = hasSides ? sideOf(track.position) : null;
+          const isHeading = track.position === "" && track.title !== "";
+
+          let sideHeader: string | null = null;
+          if (hasSides && side !== null && side !== lastSide) {
+            lastSide = side;
+            sideHeader = side;
+          }
+
+          return (
+            <Box key={i}>
+              {sideHeader !== null && (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    mt: i === 0 ? 0 : 1.5,
+                    mb: 0.5,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      fontFamily: "monospace",
+                      fontSize: 10,
+                      letterSpacing: "0.15em",
+                      color: "rgba(255,255,255,0.5)",
+                    }}
+                  >
+                    {"SIDE " + sideHeader}
+                  </Box>
+                  <Divider sx={{ flex: 1, borderColor: "rgba(255,255,255,0.12)" }} />
+                </Box>
+              )}
+
+              {isHeading ? (
+                <Box
+                  sx={{
+                    fontFamily: "monospace",
+                    fontSize: 11,
+                    letterSpacing: "0.08em",
+                    color: "rgba(255,255,255,0.45)",
+                    textTransform: "uppercase",
+                    py: 0.5,
+                  }}
+                >
+                  {track.title}
+                </Box>
+              ) : (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: 1,
+                    py: "3px",
+                    borderBottom: "1px solid rgba(255,255,255,0.06)",
+                  }}
+                >
+                  <Box
+                    sx={{
+                      fontFamily: "monospace",
+                      fontSize: 11,
+                      color: "rgba(255,255,255,0.35)",
+                      minWidth: 28,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {track.position !== "" ? track.position : String(i + 1)}
+                  </Box>
+                  <Box
+                    sx={{
+                      fontFamily: "monospace",
+                      fontSize: 13,
+                      flex: 1,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {track.title}
+                  </Box>
+                  {track.duration && track.duration !== "" && (
+                    <Box
+                      sx={{
+                        fontFamily: "monospace",
+                        fontSize: 11,
+                        color: "rgba(255,255,255,0.40)",
+                        flexShrink: 0,
+                        ml: 1,
+                      }}
+                    >
+                      {track.duration}
+                    </Box>
+                  )}
+                </Box>
+              )}
+            </Box>
+          );
+        })}
+      </Box>
     </Box>
   );
 }

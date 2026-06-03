@@ -1,3 +1,11 @@
+export interface TracklistTrack {
+  position: string;
+  title: string;
+  duration?: string;
+  /** Discogs uses sub_tracks for multi-movement works etc. */
+  sub_tracks?: TracklistTrack[];
+}
+
 export interface Release {
   id: number;
   discogs_release_id: number | null;
@@ -16,6 +24,8 @@ export interface Release {
   notes: string | null;
   rating: number | null;
   added_at: string;
+  /** Only present on single-record fetches. */
+  tracklist?: TracklistTrack[];
 }
 
 export interface DiscogsSearchResult {
