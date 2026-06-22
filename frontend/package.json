@@ -17,8 +17,8 @@
     "@emotion/styled": "^11.13.0",
     "@mui/material": "^6.5.0",
     "@mui/system": "^6.5.0",
-    "@zxing/browser": "^0.1.5",
-    "@zxing/library": "^0.21.3",
+    "@zxing/browser": "^0.2.0",
+    "@zxing/library": "^0.23.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0"
@@ -35,7 +35,7 @@
     "eslint-plugin-react-hooks": "^5.0.0",
     "jsdom": "^25.0.0",
     "typescript": "^5.7.2",
-    "typescript-eslint": "^8.8.0",
+    "typescript-eslint": "^8.61.1",
     "vite": "^5.4.11",
     "vitest": "^2.1.0"
   }
