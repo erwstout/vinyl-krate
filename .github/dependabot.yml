@@ -1,18 +1,66 @@
+# To get started with Dependabot version updates, you'll need to specify which
+# package ecosystems to update and where the package manifests are located.
+# Please see the documentation for all configuration options:
+# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
 version: 2
 updates:
-  - package-ecosystem: npm
-    directory: /
+  - package-ecosystem: "npm" # See documentation for possible values
+    directory: "/"
     schedule:
-      interval: weekly
-      day: monday
+      interval: "weekly"
+    # Give a bad release a few days to be found. Also keeps clear of pnpm's own
+    # 24-hour wait, which fails the install. Security updates don't wait.
+    cooldown:
+      default-days: 3
+    # Conventional Commits, so semantic-release can read them. Runtime bumps are
+    # "fix(deps)" so they ship a patch release; dev bumps are "chore(deps-dev)".
+    commit-message:
+      prefix: "fix"
+      prefix-development: "chore"
+      include: "scope"
+    # Expo picks the versions of React Native and its packages: they move together
+    # with `npx expo install --fix` when the app moves to a new SDK.
+    ignore:
+      - dependency-name: "expo*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "@types/react"
+      - dependency-name: "react-native*"
+      - dependency-name: "@react-native/*"
+    # Majors stay on their own, so each can be read and tested. Runtime and dev
+    # bumps stay apart too: only runtime ones ship a release.
     groups:
-      # Group all non-major dependency bumps into a single PR per week.
-      dependencies:
-        update-types:
-          - minor
-          - patch
+      runtime:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
 
-  - package-ecosystem: github-actions
-    directory: /
+  # Actions are pinned by commit SHA: this moves the pins to new releases.
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/setup"
     schedule:
-      interval: monthly
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Node base image is pinned by digest: this keeps it patched. The Home
+  # Assistant Dockerfile builds on VinylKrate's own image; the Release workflow
+  # moves that.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "fix"
+      include: "scope"

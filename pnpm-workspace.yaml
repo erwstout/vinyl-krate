@@ -1,0 +1,14 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+allowBuilds:
+  esbuild: true
+
+overrides:
+  # drizzle-kit (dev only) still pulls in an esbuild with GHSA-67mh-4wv8-2f99.
+  # Remove this once `pnpm audit` is clean without it.
+  "@esbuild-kit/core-utils>esbuild": ^0.25.12
+  # The versions Expo SDK 58 is made for. Without these, pnpm takes the newest.
+  react-dom: 19.3.0
+  "@react-native/metro-config": 0.88.2

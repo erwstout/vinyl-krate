@@ -1,35 +1,125 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  # The release workflow runs these same checks before it publishes.
+  workflow_call:
+
+# A newer push to a PR cancels its older run. Never cancel on main or inside a
+# release. github.workflow is "Release" when called from release.yml, so that
+# run doesn't queue behind (or get dropped by) the plain CI run on main.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # adds pipefail
 
 jobs:
-  ci:
-    name: Typecheck, lint, test, build
+  check:
+    name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "22"
-          cache: "npm"
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - name: Lint workflows and shell scripts
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          shellcheck .github/scripts/*.sh
+      - run: pnpm build
+      - name: Check that the database migrations are committed
+        run: |
+          # Writes a migration when schema.ts has a change without one.
+          pnpm --filter @vinylkrate/server db:generate
+          changed=$(git status --porcelain)
+          [ -z "$changed" ] || { echo "::error::Run pnpm --filter @vinylkrate/server db:generate, then commit:"; echo "$changed"; exit 1; }
+      - run: pnpm typecheck
+      - run: pnpm test
 
-      - name: Install dependencies
-        run: npm ci
+  image:
+    name: Docker image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64 # Raspberry Pi
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Build only: release.yml publishes to GHCR.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: vinylkrate:ci
+          build-args: VINYLKRATE_VERSION=ci-${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      # Releases build both on one amd64 machine, without emulation. That only
+      # works while the runtime stage has no RUN steps.
+      - name: Check that arm64 builds on amd64
+        if: matrix.arch == 'amd64'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          build-args: VINYLKRATE_VERSION=ci-${{ github.sha }}
+          cache-from: type=gha,scope=amd64
+      - name: Smoke test (healthy, closed to outsiders)
+        run: .github/scripts/smoke-test.sh vinylkrate:ci
+      - name: Smoke test as a Home Assistant app
+        run: .github/scripts/smoke-test-home-assistant.sh vinylkrate:ci
+      # Home Assistant builds from main, so until the next release (and after
+      # restoring an old backup) this run.mjs runs on an image that is already out.
+      - name: Smoke test the Home Assistant app on the published image
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' deploy/home-assistant/config.yaml)
+          [ "$version" != 0.0.0 ] || { echo "Nothing is released yet."; exit; }
+          image=ghcr.io/erwstout/vinyl-krate:$version
+          .github/scripts/retry.sh docker pull --quiet "$image"
+          .github/scripts/smoke-test-home-assistant.sh "$image"
 
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm test
-
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
       - name: Build
-        run: npm run build
+        working-directory: apps/mobile
+        env:
+          # Counts up, so a newer build installs over an older one.
+          VINYLKRATE_BUILD: ${{ github.run_number }}
+          EXPO_NO_TELEMETRY: 1
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          pnpm exec expo prebuild --platform android --no-install
+          # 64-bit ARM only, which phones have used for years: a much smaller file.
+          cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+      # Signed with React Native's public debug key: for trying out, not for release.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vinylkrate-android
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

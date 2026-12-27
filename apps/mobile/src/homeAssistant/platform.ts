@@ -1,0 +1,57 @@
+/** What the connection code needs from the phone. Tests pass Node's versions. */
+export interface Platform {
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
+  WebSocket: new (url: string) => WebSocket;
+  /** The phone's encrypted storage. */
+  storage: {
+    get: (key: string) => Promise<string | null>;
+    set: (key: string, value: string) => Promise<void>;
+    remove: (key: string) => Promise<void>;
+  };
+  randomBytes: (count: number) => Uint8Array;
+  /** SHA-256 of the text, in base64. */
+  sha256: (text: string) => Promise<string>;
+}
+
+/** Why VinylKrate can't be reached, as far as the app can tell. The message says it in words. */
+export type ConnectionProblem =
+  /** What was typed isn't a usable address. */
+  | "address"
+  /** No answer: no signal, or Home Assistant isn't reachable from here. */
+  | "unreachable"
+  /** Home Assistant doesn't accept the login (any more). */
+  | "login"
+  /** Home Assistant is too old. */
+  | "outdated"
+  /** The VinylKrate app isn't installed in Home Assistant, or this person may not open it. */
+  | "not-found"
+  /** It is installed but not running. */
+  | "stopped"
+  /** Anything else. */
+  | "unexpected";
+
+export class ConnectionError extends Error {
+  readonly problem: ConnectionProblem;
+
+  constructor(problem: ConnectionProblem, message: string) {
+    super(message);
+    this.name = "ConnectionError";
+    this.problem = problem;
+  }
+}
+
+const TIMEOUT_MS = 15_000;
+
+/** fetch that gives up after a while, says so in words, and leaves the phone's own cookies out. */
+export async function send(platform: Platform, url: string, init: RequestInit = {}): Promise<Response> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  try {
+    // "omit": Android's cookie store would otherwise replace the Cookie header set here.
+    return await platform.fetch(url, { ...init, credentials: "omit", signal: abort.signal });
+  } catch {
+    throw new ConnectionError("unreachable", "Home Assistant didn't answer. Check your connection and the address.");
+  } finally {
+    clearTimeout(timer);
+  }
+}

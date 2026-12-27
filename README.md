@@ -1,135 +1,71 @@
-# vinyl-krate
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-on-dark.svg">
+    <img src="docs/images/wordmark-on-light.svg" alt="VinylKrate" width="320">
+  </picture>
+</h1>
 
-A self-hosted vinyl record library for the homelab. Scan a barcode, and the
-record — artwork, label, pressing details — lands in your krate. Built
-mobile-first (you're standing at the shelf with your phone), but works fine on
-desktop too.
+A self-hosted vinyl record collection app: an Android app for the shelf and the record store, and a server that runs in Home Assistant.
 
-> Single-user by design. This is *your* collection on *your* server, not a
-> multi-tenant service.
+**Early days.** So far the app logs in and checks that it can reach the server. The collection itself comes next.
 
-## Features
+## Try it
 
-- 📚 **Library** — browse your collection as a grid of cover art; search and
-  sort by artist, title, year, or recently added.
-- 📷 **Barcode scanning** — point your phone's camera at the barcode on the
-  sleeve; vinyl-krate looks it up on [Discogs](https://www.discogs.com) and lets
-  you pick the exact pressing.
-- 🔎 **Manual search** — type a barcode or an artist/title when there's no
-  barcode to scan.
-- ⭐ **Per-record notes & ratings.**
-- 🔒 **Single-user login** with a hashed password and signed session cookies.
-- 🏠 **Homelab-native** — one app container + Postgres, ready to run under
-  CasaOS, Unraid, Portainer, or as a **Home Assistant add-on** (ingress-aware).
+You need Home Assistant OS 2026.11 or newer, reachable at an `https://` address from outside, for example through Home Assistant Cloud (your own domain works too).
 
-## Architecture
+1. **Server:** in Home Assistant, open Settings → Apps → the app store, then ⋮ → Repositories, and add `https://github.com/erwstout/vinyl-krate`. Install VinylKrate and start it. More in [the app's guide](deploy/home-assistant/DOCS.md).
+2. **Phone:** open the newest successful [CI run](https://github.com/erwstout/vinyl-krate/actions/workflows/ci.yml), download **vinylkrate-android** at the bottom (you have to be logged in to GitHub), unzip it and install the APK. These builds are for trying out: they are signed with a public debug key.
+3. Open the app, enter your Home Assistant address and log in. The app then checks a read, a write, an expired session and a picture. Turn Wi-Fi off and press **Check again** to try it over mobile data.
 
-```
-┌──────────────────────────── app container ────────────────────────────┐
-│  Express (TypeScript)                                                   │
-│   ├── /api/auth      JWT cookie auth (single user, bcrypt)              │
-│   ├── /api/library   CRUD over the collection (Postgres)               │
-│   ├── /api/discogs   server-side Discogs proxy (token stays server-side)│
-│   ├── /api/images    Discogs cover-art proxy + on-disk cache           │
-│   └── /*             serves the built React SPA                         │
-│  React + Vite + @buschschwick/uac-ui  (mobile-first, brutalist mono UI) │
-└─────────────────────────────────────────────────────────────────────────┘
-                                  │
-                          ┌───────┴───────┐
-                          │   Postgres    │
-                          └───────────────┘
-```
+## How the phone reaches the server
 
-A **single image** serves both the API and the UI on one port — that's what
-makes it drop-in for Home Assistant ingress / CasaOS. The Discogs token never
-reaches the browser; all lookups and image fetches are proxied server-side, and
-artwork is cached on disk (the `/data` volume) to stay polite with Discogs'
-rate limits.
+The server opens no port. The app logs in to Home Assistant with OAuth, asks it for an [ingress](https://developers.home-assistant.io/docs/apps/presentation#ingress) session and sends every request through Home Assistant, which tells the server who is calling. All of that is in [`apps/mobile/src/homeAssistant`](apps/mobile/src/homeAssistant).
 
-### Why Discogs?
-
-Discogs has the deepest crowd-sourced database of physical music releases,
-including per-pressing barcodes (EAN-13/UPC-A — exactly what's printed on record
-sleeves), cover art, labels, and catalog numbers. The API supports
-`?barcode=` search directly. It requires a free personal token and a unique
-`User-Agent`.
-
-## Quick start (docker-compose)
-
-```bash
-git clone https://github.com/erwstout/vinyl-krate
-cd vinyl-krate
-cp .env.example .env
-# edit .env: set JWT_SECRET, ADMIN_PASSWORD, and DISCOGS_TOKEN
-docker compose up -d --build
-```
-
-Open `http://localhost:8080`, sign in with the `ADMIN_USERNAME` /
-`ADMIN_PASSWORD` you set, and start scanning.
-
-> **HTTPS note:** browsers only grant camera access on `https://` or
-> `localhost`. To scan from your phone over the LAN, put vinyl-krate behind a
-> reverse proxy with TLS (Caddy, Traefik, Nginx Proxy Manager) — or use the
-> Home Assistant add-on, which gives you TLS via ingress for free.
-
-## Configuration
-
-All configuration is via environment variables — see [`.env.example`](./.env.example).
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `PORT` | no (8080) | Port the app listens on |
-| `DATABASE_URL` | **yes** | Postgres connection string |
-| `JWT_SECRET` | **yes** | Secret for signing session cookies |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | **yes (first boot)** | Seeds the single user |
-| `DISCOGS_TOKEN` | for lookups | Personal token from discogs.com/settings/developers |
-| `DISCOGS_USER_AGENT` | recommended | Unique UA string (Discogs requires one) |
-| `IMAGE_CACHE_DIR` | no (`/data/images`) | Where proxied cover art is cached |
+At login, Home Assistant fetches <https://erwstout.github.io/vinyl-krate/> (from [`apps/site`](apps/site)) to check where it may send people back to. If that page is down, nobody can log in. Phones that are logged in keep working.
 
 ## Local development
 
-```bash
-npm install
-# Run Postgres however you like, e.g.:
-docker run -d --name krate-db -e POSTGRES_USER=vinyl -e POSTGRES_PASSWORD=vinyl \
-  -e POSTGRES_DB=vinylkrate -p 5432:5432 postgres:16-alpine
+Needs Node 26 (see `.nvmrc`) and pnpm 12, and for the phone app the Android SDK with JDK 17.
 
-export DATABASE_URL=postgres://vinyl:vinyl@localhost:5432/vinylkrate
-export JWT_SECRET=dev-secret ADMIN_USERNAME=admin ADMIN_PASSWORD=admin
-export DISCOGS_TOKEN=your-token
+| Package | What |
+| --- | --- |
+| [`apps/mobile`](apps/mobile) | `@vinylkrate/mobile`: the Android app (Expo, Expo Router, TanStack Query, typed Hono client) |
+| [`apps/server`](apps/server) | `@vinylkrate/server`: Hono API, SQLite via `node:sqlite` + Drizzle |
+| [`apps/site`](apps/site) | The login page on GitHub Pages. One static file, no build |
+| [`packages/shared`](packages/shared) | `@vinylkrate/shared`: Zod schemas and types for server and app |
+| [`packages/ui`](packages/ui) | `@vinylkrate/ui`: design tokens and native components |
+| [`deploy/home-assistant`](deploy/home-assistant) | The Home Assistant app |
 
-npm run dev     # backend on :8080, Vite dev server on :5173 (proxies /api)
+```sh
+pnpm install
+pnpm dev                                  # server on 127.0.0.1:8099, data in apps/server/data
+pnpm --filter @vinylkrate/mobile android  # builds the app and starts it on a connected phone or emulator
+pnpm lint                                 # Biome: code rules and formatting
+pnpm format                               # fixes the formatting
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
-- `npm run dev` — backend (watch) + frontend (Vite) together
-- `npm run build` — build frontend then backend
-- `npm run typecheck` — type-check both workspaces
+Outside Home Assistant the server has no login, so it only answers on the machine it runs on.
 
-## Home Assistant add-on
+After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @vinylkrate/server db:generate` and commit the new file in `apps/server/drizzle`. Migrations run on startup, after a backup.
 
-See [`ha-addon/README.md`](./ha-addon/README.md). The backend is ingress-aware:
-it reads the `X-Ingress-Path` header and injects the base path into the SPA, so
-routing, assets, and API calls all work behind the HA sidebar with no rebuild.
+Expo decides the versions of React, React Native and the `expo-*` packages. Update them together with `npx expo install --fix`.
 
-## Project layout
+## Releasing
 
-```
-backend/          Express + TypeScript API, Postgres, Discogs/image proxies
-  src/
-    auth/         login, sessions, password change, admin seeding
-    db/           pool + forward-only SQL migration runner
-    discogs/      rate-limited Discogs client + routes
-    images/       cover-art proxy with on-disk cache
-    library/      collection repository + CRUD routes
-frontend/         React + Vite + uac-ui SPA (mobile-first)
-  src/
-    pages/        Login, Library, Scan, ReleaseDetail, Settings
-    components/    Layout (bottom nav), AlbumCard, BarcodeScanner
-ha-addon/         Home Assistant add-on manifest + docs
-Dockerfile        multi-stage build → single runtime image
-docker-compose.yml  app + postgres
-```
+Releases are automatic. [semantic-release](https://semantic-release.org) reads the [Conventional Commits](https://www.conventionalcommits.org) on `main`: `fix:`, `perf:` and `revert:` → patch, `feat:` → minor, anything else → no release. While VinylKrate is 0.x a breaking change is also a minor. PRs are squash-merged under the PR title.
 
-## License
+On each push to `main` that calls for a release, the Release workflow runs CI and then waits for the owner's approval. Once approved, it builds the server's image for amd64 and arm64, smoke-tests both, tags the image, updates `CHANGELOG.md` and the version in the Home Assistant app, and publishes a GitHub release. After a failure, use **Re-run failed jobs**.
 
-Unlicense.
+### Approving a release
+
+Open the waiting run, then **Review deployments** → `release` → **Approve and deploy**, or **Reject** to release nothing. The commits stay on `main`, so the next release includes them.
+
+### Setup, once
+
+- Settings → General → **Default branch**: `main`. Home Assistant reads that branch.
+- Settings → Pages → **Source**: GitHub Actions. Then run the Site workflow once if it had already failed.
+- Settings → Environments: one named `release`, with **Required reviewers** ticked and the owner as the only reviewer. Leave **Prevent self-review** off.
+- After the first release: the [package's](https://github.com/users/erwstout/packages/container/package/vinyl-krate) settings → **Change visibility** → Public, or Home Assistant can't download the image.

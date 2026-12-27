@@ -1,0 +1,209 @@
+name: Release
+
+# semantic-release picks the version from Conventional Commits on main
+# (fix → patch, feat → minor; while 0.x a breaking change is also minor).
+# Order: ask for the next version (dry run) → CI → wait for the owner's approval →
+# build the image and push it without a tag → smoke-test it on amd64 and arm64 →
+# then, in one step, tag the image, commit CHANGELOG.md, tag main and create the
+# GitHub release.
+# Pushes with no fix/feat/perf/revert commits release nothing.
+# After a failure, "Re-run failed jobs" picks up where it stopped.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One release at a time; never cancel a publish halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  version:
+    name: Next version
+    if: github.ref == 'refs/heads/main' # "Run workflow" can be started on any branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the dry run checks it may push the tag; first run seeds v0.0.0
+      actions: read # the release environment's rules
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # semantic-release reads all tags and commits
+      - name: Check that releases wait for approval
+        run: .github/scripts/check-release-approval.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Seed v0.0.0 so the first release is 0.x, not 1.0.0
+        run: |
+          if [ -z "$(git tag --list 'v[0-9]*')" ]; then
+            git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD | tail -1)"
+            git push origin v0.0.0
+          fi
+      - uses: ./.github/actions/setup
+        with:
+          filter: vinylkrate # only the root's tools: this job can write to the repo
+      - id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/next-version.mjs
+
+  ci:
+    name: CI
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Build image
+    needs: [version, ci]
+    # Waits here for the owner's approval. Every later job needs this one, so
+    # nothing leaves GitHub before that.
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      # Signed build provenance on the image.
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      image: ${{ steps.image.outputs.image }}
+      tags: ${{ steps.meta.outputs.tags }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image name
+        id: image
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Tags: 1.2.3, 1.2, 1 (from 1.0 on) and latest. Releases only come from
+      # main, so each one is the newest.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ${{ steps.image.outputs.image }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}},value=${{ env.VERSION }},enable=${{ !startsWith(env.VERSION, '0.') }}
+            type=raw,value=latest
+          labels: &about |
+            org.opencontainers.image.title=VinylKrate
+            org.opencontainers.image.description=The server for VinylKrate, a self-hosted vinyl record collection app.
+            org.opencontainers.image.licenses=MIT
+          annotations: *about
+      # Push by digest only: no tag points at the image until it passes the smoke test.
+      # No shared build cache: other jobs can write to it, and this is what people run.
+      # The build stage runs natively and the runtime stage has no RUN steps, so
+      # arm64 needs no emulation.
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ steps.image.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          build-args: VINYLKRATE_VERSION=${{ env.VERSION }}
+          sbom: true
+          provenance: mode=max
+      # GitHub only stores attestations for public repos (or orgs on paid plans).
+      # The image still carries buildx's SBOM and provenance either way.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-name: ${{ steps.image.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  smoke:
+    name: Smoke test (${{ matrix.arch }})
+    needs: [version, publish]
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64 # Raspberry Pi
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    env:
+      REF: ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: .github/scripts/retry.sh docker pull --quiet "$REF"
+      - run: .github/scripts/smoke-test.sh "$REF" "$VERSION"
+
+  release:
+    name: Tag, changelog and GitHub release
+    needs: [version, publish, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # tag, the release commit, GitHub release
+      packages: write # the image's tags
+      issues: write # "released in" comments
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      IMAGE: ${{ needs.publish.outputs.image }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          filter: vinylkrate # only the root's tools: this job can write to the repo
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Runs publish-tested-image.sh (image tags, Home Assistant version), commits the result with CHANGELOG.md to main ([skip ci]), tags
+      # that commit and creates the release. If main moved since the dry run it
+      # does nothing: that push's run releases both.
+      - run: pnpm exec semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.publish.outputs.tags }}
+      - name: Check the release and add the Docker image to its notes
+        run: .github/scripts/finish-github-release.sh "$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
