@@ -2,10 +2,12 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { Backups } from "./backups.ts";
 import { type Config, loadConfig } from "./config.ts";
+import { CoverFinder, CoverStore } from "./covers.ts";
 import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
 import { fromNewerVersion, openDatabase, runMigrations } from "./db/client.ts";
 import { errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
+import { Lookups } from "./lookups.ts";
 import { version } from "./version.ts";
 
 // Files VinylKrate makes are for its own user only: the database will hold API tokens.
@@ -38,7 +40,19 @@ if (fromNewerVersion(database, config.migrationsDir)) {
 }
 backups.start();
 
-const app = createApp({ database, assetsDir: config.assetsDir, homeAssistant: config.homeAssistant });
+const lookups = new Lookups(database.db);
+const covers = new CoverStore(config.coversDir);
+const coverFinder = new CoverFinder({ db: database.db, store: covers, musicBrainz: lookups.musicBrainz });
+coverFinder.start();
+
+const app = createApp({
+  database,
+  lookups,
+  covers,
+  onRecordAdded: () => void coverFinder.run(),
+  assetsDir: config.assetsDir,
+  homeAssistant: config.homeAssistant,
+});
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   log.info(`VinylKrate ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir})`);
   if (!config.homeAssistant) log.warn("Not running in Home Assistant, so only this machine can reach VinylKrate, without a login.");
@@ -51,6 +65,7 @@ function shutdown(signal: string) {
   shuttingDown = true;
   log.info(`${signal} received, shutting down`);
   backups.stop();
+  coverFinder.stop();
   server.close(() => {
     database.close();
     process.exit(0);

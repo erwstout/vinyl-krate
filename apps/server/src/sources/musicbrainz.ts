@@ -1,0 +1,169 @@
+import { albumKey, barcodeForms, type Pressing, plainText, z } from "@vinylkrate/shared";
+import { commaList, list, opt, SourceClient, SourceError, type SourceOptions, yearOf } from "./client.ts";
+import type { Release } from "./types.ts";
+
+const API = "https://musicbrainz.org/ws/2/";
+/** MusicBrainz allows one call a second. */
+const MIN_INTERVAL_MS = 1100;
+/** It also turns calls away when it is busy, which passes quickly. */
+const RETRIES = 5;
+
+export const COVER_ART_ARCHIVE = "https://coverartarchive.org";
+
+const artistCredit = list(z.object({ name: z.string(), joinphrase: opt(z.string()) }));
+const labelInfo = list(z.object({ "catalog-number": opt(z.string()), label: opt(z.object({ name: z.string() })) }));
+const release = z.object({
+  id: z.string(),
+  title: z.string(),
+  disambiguation: opt(z.string()),
+  date: opt(z.string()),
+  country: opt(z.string()),
+  barcode: opt(z.string()),
+  "artist-credit": artistCredit,
+  "label-info": labelInfo,
+  "release-group": opt(z.object({ id: z.string() })),
+  media: list(z.object({ format: opt(z.string()) })),
+});
+type ReleaseAnswer = z.infer<typeof release>;
+const searchAnswer = z.object({ releases: list(release) });
+
+const fullRelease = release.extend({
+  "release-group": opt(z.object({ id: z.string(), genres: list(z.object({ name: z.string(), count: opt(z.number()) })) })),
+  media: list(
+    z.object({
+      format: opt(z.string()),
+      tracks: list(z.object({ number: opt(z.string()), title: z.string(), length: opt(z.number()) })),
+    }),
+  ),
+});
+
+const groupsAnswer = z.object({ "release-groups": list(z.object({ id: z.string(), title: z.string(), "artist-credit": artistCredit })) });
+const urlAnswer = z.object({
+  relations: list(z.object({ release: opt(z.object({ id: z.string() })), release_group: opt(z.object({ id: z.string() })) })),
+});
+
+/** Something the Cover Art Archive may have a cover for. */
+export interface CoverSubject {
+  type: "release" | "release-group";
+  id: string;
+}
+
+const isVinyl = ({ format }: { format?: string | null }) => /vinyl/i.test(format ?? "");
+const artistOf = (credit: z.infer<typeof artistCredit>) => credit.map(({ name, joinphrase }) => name + (joinphrase ?? "")).join("") || "Unknown artist";
+
+/** In quotes, so nothing in it means anything to the search engine. */
+const quoted = (text: string) => `"${text.replace(/["\\]/g, " ").trim()}"`;
+
+/** Looks records up on MusicBrainz, which needs no account. */
+export class MusicBrainz {
+  private readonly client: SourceClient;
+
+  constructor(options: SourceOptions = {}) {
+    this.client = new SourceClient({ name: "MusicBrainz", minIntervalMs: MIN_INTERVAL_MS, ...options, retries: RETRIES });
+  }
+
+  searchText(text: string): Promise<Pressing[]> {
+    const words = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+    if (words.length === 0) return Promise.resolve([]);
+    return this.search(`(${words.map(quoted).join(" AND ")}) OR catno:${quoted(text)}`);
+  }
+
+  searchBarcode(barcode: string): Promise<Pressing[]> {
+    return this.search(
+      barcodeForms(barcode)
+        .map((form) => `barcode:${quoted(form)}`)
+        .join(" OR "),
+    );
+  }
+
+  /** Every vinyl pressing of an album, up to 100. */
+  pressings(album: string): Promise<Pressing[]> {
+    return this.search(`rgid:${quoted(album)}`);
+  }
+
+  async release(id: string): Promise<Release | null> {
+    const json = await this.get(`release/${encodeURIComponent(id)}`, { inc: "artist-credits+labels+recordings+release-groups+genres" });
+    if (json === null) return null;
+    const answer = fullRelease.safeParse(json);
+    if (!answer.success) throw new SourceError("MusicBrainz sent something VinylKrate can't read");
+    const r = answer.data;
+    // Box sets can hold CDs with the same songs.
+    const discs = r.media.some(isVinyl) ? r.media.filter(isVinyl) : r.media;
+    const { thumb: _thumb, cover: _cover, ...facts } = toPressing(r);
+    return {
+      ...facts,
+      genres: (r["release-group"]?.genres ?? [])
+        .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+        .slice(0, 3)
+        .map(({ name }) => name.charAt(0).toUpperCase() + name.slice(1)),
+      tracks: discs.flatMap((disc) => disc.tracks).map((t) => ({ position: t.number ?? "", title: t.title, duration: minutes(t.length) })),
+      details: [],
+    };
+  }
+
+  /** What MusicBrainz knows as this Discogs release or master, if someone has linked them. */
+  async fromDiscogs(kind: "release" | "master", id: string): Promise<CoverSubject | null> {
+    const inc = kind === "release" ? "release-rels" : "release-group-rels";
+    const answer = urlAnswer.safeParse(await this.get("url", { resource: `https://www.discogs.com/${kind}/${id}`, inc }));
+    for (const relation of answer.data?.relations ?? []) {
+      if (relation.release) return { type: "release", id: relation.release.id };
+      if (relation.release_group) return { type: "release-group", id: relation.release_group.id };
+    }
+    return null;
+  }
+
+  /** The album with exactly this artist and title. */
+  async album(artist: string, title: string): Promise<CoverSubject | null> {
+    const answer = groupsAnswer.safeParse(
+      await this.get("release-group", { query: `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`, limit: "25" }),
+    );
+    const key = albumKey({ artist, title });
+    const group = answer.data?.["release-groups"].find((g) => albumKey({ artist: artistOf(g["artist-credit"]), title: g.title }) === key);
+    return group ? { type: "release-group", id: group.id } : null;
+  }
+
+  private async search(query: string): Promise<Pressing[]> {
+    // The star also finds '12" Vinyl'.
+    const answer = searchAnswer.safeParse(await this.get("release", { query: `(${query}) AND format:*vinyl`, limit: "100" }));
+    return (answer.data?.releases ?? []).map(toPressing);
+  }
+
+  private get(path: string, params: Record<string, string>): Promise<unknown> {
+    const url = new URL(path, API);
+    url.search = new URLSearchParams({ ...params, fmt: "json" }).toString();
+    return this.client.get(url);
+  }
+}
+
+function toPressing(r: ReleaseAnswer): Pressing {
+  const group = r["release-group"]?.id ?? null;
+  const label = r["label-info"][0];
+  const number = label?.["catalog-number"];
+  const formats = [...new Set(r.media.map((m) => m.format).filter((f) => f != null))].map((format) => {
+    const count = r.media.filter((m) => m.format === format).length;
+    return count > 1 ? `${count} × ${format}` : format;
+  });
+  return {
+    source: "musicbrainz",
+    sourceId: r.id,
+    albumId: group,
+    title: r.title,
+    artist: artistOf(r["artist-credit"]),
+    label: label?.label?.name ?? null,
+    // MusicBrainz writes "[none]" for records without one.
+    catalogNumber: number && plainText(number) !== "none" ? number : null,
+    year: yearOf(r.date),
+    country: r.country || null,
+    format: commaList([...formats, r.disambiguation]),
+    barcodes: r.barcode ? [r.barcode] : [],
+    thumb: `${COVER_ART_ARCHIVE}/release/${r.id}/front-250`,
+    cover: group ? `${COVER_ART_ARCHIVE}/release-group/${group}/front-500` : `${COVER_ART_ARCHIVE}/release/${r.id}/front-500`,
+  };
+}
+
+/** "4:12", or empty when unknown. */
+function minutes(milliseconds: number | null | undefined): string {
+  if (!milliseconds) return "";
+  const seconds = Math.round(milliseconds / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}

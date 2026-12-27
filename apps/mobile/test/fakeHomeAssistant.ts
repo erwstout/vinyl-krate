@@ -1,13 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { type WebSocket, WebSocketServer } from "ws";
-import { createApp } from "../../server/src/app.ts";
 import { INGRESS_ADDRESS } from "../../server/src/caller.ts";
-import { openDatabase } from "../../server/src/db/client.ts";
+import { testApp } from "../../server/test/helpers.ts";
 
 type Command = { id: number; type: string; slug?: string };
 
@@ -33,12 +31,7 @@ export async function fakeHomeAssistant() {
   };
   const codes = new Map<string, { challenge: string; clientId: string }>();
   const ingressToken = randomUUID();
-  const vinylkrate = createApp({
-    database: openDatabase(":memory:"),
-    assetsDir: fileURLToPath(new URL("../../server/assets", import.meta.url)),
-    homeAssistant: true,
-    version: "1.2.3",
-  });
+  const vinylkrate = await testApp();
 
   const app = new Hono();
   app.use(async (c, next) => {

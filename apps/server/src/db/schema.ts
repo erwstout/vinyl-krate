@@ -1,9 +1,66 @@
+import type { Condition, Detail, Source, Track } from "@vinylkrate/shared";
 import { sql } from "drizzle-orm";
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
 /** One value per key, stored as JSON. */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value", { mode: "json" }).notNull(),
-  updatedAt: text("updated_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  updatedAt: text("updated_at").notNull().default(now),
 });
+
+/** The pressings in the collection. Only what a source says about them, never the owner's own words: those are in `copies`. */
+export const releases = sqliteTable(
+  "releases",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    source: text("source").$type<Source>().notNull(),
+    /** Null when typed in by hand. */
+    sourceId: text("source_id"),
+    /** The source's ID for the album: a Discogs master or a MusicBrainz release group. */
+    albumId: text("album_id"),
+    title: text("title").notNull(),
+    artist: text("artist").notNull(),
+    label: text("label"),
+    catalogNumber: text("catalog_number"),
+    year: integer("year"),
+    country: text("country"),
+    format: text("format"),
+    genres: text("genres", { mode: "json" }).$type<string[]>().notNull(),
+    barcodes: text("barcodes", { mode: "json" }).$type<string[]>().notNull(),
+    tracks: text("tracks", { mode: "json" }).$type<Track[]>().notNull(),
+    details: text("details", { mode: "json" }).$type<Detail[]>().notNull(),
+    /** Stored names of the cover, large and small. Only ones that may be kept: see covers.ts. */
+    cover: text("cover"),
+    thumb: text("thumb"),
+    color: text("color"),
+    /** When looking for a cover last came to an answer, found or not. Null: still to do. */
+    coverCheckedAt: text("cover_checked_at"),
+    fetchedAt: text("fetched_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("releases_source_idx").on(t.source, t.sourceId)],
+);
+
+/** The records on the shelf: two of the same pressing are two rows. */
+export const copies = sqliteTable(
+  "copies",
+  {
+    /** Made by the phone. */
+    id: text("id").primaryKey(),
+    releaseId: integer("release_id")
+      .notNull()
+      .references(() => releases.id, { onDelete: "cascade" }),
+    recordCondition: text("record_condition").$type<Condition>(),
+    sleeveCondition: text("sleeve_condition").$type<Condition>(),
+    paidCents: integer("paid_cents"),
+    /** YYYY-MM-DD. */
+    boughtOn: text("bought_on"),
+    boughtAt: text("bought_at"),
+    crate: text("crate"),
+    notes: text("notes"),
+    addedAt: text("added_at").notNull().default(now),
+  },
+  (t) => [index("copies_release_idx").on(t.releaseId)],
+);

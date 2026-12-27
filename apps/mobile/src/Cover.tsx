@@ -1,0 +1,80 @@
+import { color, font } from "@vinylkrate/ui";
+import { Image, type ImageStyle } from "expo-image";
+import { useState } from "react";
+import { type StyleProp, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ServerImage } from "./ServerImage.tsx";
+import { useConnection } from "./Session.tsx";
+
+export interface CoverProps {
+  /** A path on VinylKrate's server, or an address at a source. Null: none. */
+  source: string | null;
+  title: string;
+  artist: string;
+  /** Width and height. */
+  size: number;
+  style?: StyleProp<ViewStyle & ImageStyle>;
+}
+
+/** A record's front cover, or a plain paper sleeve when there is none or it can't load. */
+export function Cover({ source, title, artist, size, style }: CoverProps) {
+  const { home } = useConnection();
+  /** The one that couldn't load: another one gets its own chance. */
+  const [failed, setFailed] = useState<string | null>(null);
+  const alt = `${title} by ${artist}, front cover`;
+  const box = [{ width: size, height: size, backgroundColor: color.surface }, style];
+  if (source === null || source === failed) return <Sleeve title={title} artist={artist} size={size} style={style} />;
+  if (source.startsWith("/")) return <ServerImage home={home} path={source} alt={alt} style={box} onError={() => setFailed(source)} />;
+  // Not on the phone's disk: Discogs' pictures may not be kept.
+  return <Image source={source} alt={alt} style={box} cachePolicy="memory" onError={() => setFailed(source)} />;
+}
+
+/** The paper and the label showing through its hole. */
+const papers = [
+  { paper: "#C9A06A", label: "#7A2E1D" },
+  { paper: "#B8674A", label: "#F0DFB8" },
+  { paper: "#7F9AA8", label: "#1D3346" },
+  { paper: "#A8A78A", label: "#C2502E" },
+] as const;
+
+/** Always the same paper for the same record. */
+const paperFor = (title: string) => papers[[...title].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % papers.length]!;
+
+function Sleeve({ title, artist, size, style }: Omit<CoverProps, "source">) {
+  const { paper, label } = paperFor(title);
+  const circle = (part: number, backgroundColor: string) => ({ width: size * part, height: size * part, borderRadius: size, backgroundColor });
+  const text = { fontSize: Math.max(9, size * 0.095), lineHeight: Math.max(11, size * 0.115) };
+  return (
+    <View
+      role="img"
+      aria-label={`${title} by ${artist}, no cover`}
+      style={[styles.sleeve, { width: size, height: size, backgroundColor: paper, padding: size * 0.06 }, style]}
+    >
+      {/* On a small one only the hole is readable. */}
+      {size >= 90 && (
+        <Text numberOfLines={2} style={[styles.sleeveText, styles.sleeveTitle, text]}>
+          {title}
+        </Text>
+      )}
+      <View style={styles.hole}>
+        <View style={[styles.center, circle(0.5, "#1A1B20")]}>
+          <View style={[styles.center, circle(0.4, label)]}>
+            <View style={circle(0.04, color.background)} />
+          </View>
+        </View>
+      </View>
+      {size >= 90 && (
+        <Text numberOfLines={1} style={[styles.sleeveText, text]}>
+          {artist}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sleeve: { overflow: "hidden", justifyContent: "space-between" },
+  sleeveText: { color: "#16120D", fontFamily: font.body, fontWeight: "600" },
+  sleeveTitle: { fontWeight: "800", fontFamily: font.display },
+  hole: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
+  center: { alignItems: "center", justifyContent: "center" },
+});

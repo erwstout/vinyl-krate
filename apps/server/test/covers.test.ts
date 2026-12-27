@@ -1,0 +1,111 @@
+import { readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { encode } from "jpeg-js";
+import { describe, expect, it } from "vitest";
+import { coverColor } from "../src/coverColor.ts";
+import { CoverFinder, CoverStore } from "../src/covers.ts";
+import { releases } from "../src/db/schema.ts";
+import { MusicBrainz } from "../src/sources/musicbrainz.ts";
+import { fakeFetch, temporaryFolder, testApp, testDatabase } from "./helpers.ts";
+
+/** A JPEG in one color, with a white border. */
+function picture(r: number, g: number, b: number, size = 60) {
+  const data = Buffer.alloc(size * size * 4, 255);
+  for (let y = 5; y < size - 5; y++) for (let x = 5; x < size - 5; x++) data.set([r, g, b], (y * size + x) * 4);
+  return new Uint8Array(encode({ width: size, height: size, data }, 90).data);
+}
+const jpeg = (bytes: Uint8Array) => new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg" } });
+
+const release = { title: "Night Ferry", artist: "Marla Quist", genres: [], tracks: [], details: [], barcodes: [] };
+
+async function finder(answers: Parameters<typeof fakeFetch>[0], row: Partial<typeof releases.$inferInsert> = {}) {
+  const database = await testDatabase();
+  await database.db.insert(releases).values({ ...release, source: "discogs", sourceId: "900", albumId: "70", ...row });
+  const dir = temporaryFolder();
+  const store = new CoverStore(dir);
+  const { fetch, calls } = fakeFetch(answers);
+  const find = new CoverFinder({ db: database.db, store, fetch, musicBrainz: new MusicBrainz({ fetch, minIntervalMs: 0 }) });
+  return { find, dir, store, database, calls, saved: async () => (await database.db.select().from(releases).get())! };
+}
+
+describe("finding a cover", () => {
+  it("follows the Discogs album to the Cover Art Archive and keeps both sizes", async () => {
+    const { find, saved, store, database } = await finder({
+      "discogs.com/release/900": { relations: [] },
+      "discogs.com/master/70": { relations: [{ release_group: { id: "g1" } }] },
+      "/release-group/g1/front-1200": jpeg(picture(20, 60, 160, 90)),
+      "/release-group/g1/front-500": jpeg(picture(20, 60, 160)),
+    });
+    await find.run();
+    const row = await saved();
+    expect(row).toMatchObject({ cover: expect.stringMatching(/\.jpg$/), thumb: expect.stringMatching(/\.jpg$/), color: expect.stringMatching(/^#/) });
+    expect(row.cover).not.toBe(row.thumb);
+
+    const app = await testApp({ database, covers: store, homeAssistant: false });
+    const [record] = (await (await app.request("/api/records")).json()) as { thumb: string; coverPending: boolean }[];
+    expect(record?.coverPending).toBe(false);
+    const res = await app.request(record!.thumb);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(picture(20, 60, 160));
+    for (const path of ["/api/covers/nope.jpg", "/api/covers/..%2F..%2Fvinylkrate.db"]) expect((await app.request(path)).status).toBe(404);
+  });
+
+  it("only takes an album by name when artist and title are the same", async () => {
+    const answers = (artist: string) => ({
+      "/ws/2/release-group": { "release-groups": [{ id: "g2", title: "Night ferry", "artist-credit": [{ name: artist }] }] },
+      "/release-group/g2/": jpeg(picture(200, 30, 30)),
+    });
+    const same = await finder(answers("marla quist"), { source: "manual", sourceId: null });
+    await same.find.run();
+    expect((await same.saved()).cover).not.toBeNull();
+    const other = await finder(answers("Marla Quist Trio"), { source: "manual", sourceId: null });
+    await other.find.run();
+    expect(await other.saved()).toMatchObject({ cover: null, coverCheckedAt: expect.any(String) });
+  });
+
+  it("keeps a record waiting when nobody answers, and doesn't ask again once it knows", async () => {
+    const { find, saved, calls } = await finder({ "musicbrainz.org": new Error("no route") });
+    await find.run();
+    expect((await saved()).coverCheckedAt).toBeNull();
+
+    const settled = await finder({});
+    await settled.find.run();
+    const asked = settled.calls.length;
+    await settled.find.run();
+    expect(settled.calls).toHaveLength(asked);
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it("doesn't store something that isn't a JPEG", async () => {
+    const { find, saved, dir } = await finder({ "/front-": new Response("<html>") }, { source: "musicbrainz", sourceId: "r1", albumId: null });
+    await find.run();
+    expect((await saved()).cover).toBeNull();
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("clears out files no record uses", async () => {
+    const { store, dir } = await finder({});
+    const kept = await store.save(picture(1, 2, 3));
+    writeFileSync(join(dir, "left-over.tmp"), "x");
+    await store.keepOnly(new Set([kept]));
+    expect(readdirSync(dir)).toEqual([kept]);
+  });
+});
+
+describe("the record page's color", () => {
+  it("is the cover's main color, made dark", () => {
+    const [r, g, b] = coverColor(picture(20, 60, 200))!
+      .match(/\w\w/g)!
+      .map((hex) => Number.parseInt(hex, 16)) as [number, number, number];
+    expect(b).toBeGreaterThan(r);
+    expect(b).toBeGreaterThan(g);
+    expect(Math.max(r, g, b)).toBeLessThan(64);
+  });
+
+  it("stays gray for a gray cover, and gives up on a broken one", () => {
+    const [r, g, b] = coverColor(picture(90, 90, 90))!.match(/\w\w/g)!;
+    expect(r).toBe(g);
+    expect(g).toBe(b);
+    expect(coverColor(new Uint8Array([0xff, 0xd8, 0xff]))).toBeNull();
+  });
+});

@@ -7,7 +7,12 @@
 
 A self-hosted vinyl record collection app: an Android app for the shelf and the record store, and a server that runs in Home Assistant.
 
-**Early days.** So far the app logs in and checks that it can reach the server. The collection itself comes next.
+**Early days.** What works:
+
+- **Add or check:** search by artist, title or catalog number, or scan a barcode, and see at a glance whether you already own it.
+- **Collection:** a wall of covers or a list, with sorting and filters. Every record has a page with its tracks, pressing details and your copies: condition, price, store, crate and notes.
+
+Still to come: use without a signal, a wantlist, artist pages, your own photos and importing a Discogs collection.
 
 ## Try it
 
@@ -15,7 +20,14 @@ You need Home Assistant OS 2026.11 or newer, reachable at an `https://` address 
 
 1. **Server:** in Home Assistant, open Settings → Apps → the app store, then ⋮ → Repositories, and add `https://github.com/erwstout/vinyl-krate`. Install VinylKrate and start it. More in [the app's guide](deploy/home-assistant/DOCS.md).
 2. **Phone:** open the newest successful [CI run](https://github.com/erwstout/vinyl-krate/actions/workflows/ci.yml), download **vinylkrate-android** at the bottom (you have to be logged in to GitHub), unzip it and install the APK. These builds are for trying out: they are signed with a public debug key.
-3. Open the app, enter your Home Assistant address and log in. The app then checks a read, a write, an expired session and a picture. Turn Wi-Fi off and press **Check again** to try it over mobile data.
+3. Open the app, enter your Home Assistant address and log in. If something doesn't load, Settings → **Connection** checks each part of the way to your server.
+4. In the app's Settings → **Discogs**, paste a [personal access token](https://www.discogs.com/settings/developers). It is free, and Discogs answers nothing without one. Until then searches use MusicBrainz, which knows far fewer pressings.
+
+## Where the details come from
+
+The collection is in your own database. [Discogs](https://www.discogs.com) is only asked when you look something up, and [MusicBrainz](https://musicbrainz.org) stands in when Discogs has nothing or can't be reached. Details are saved once, when you add a record.
+
+Covers are saved from the [Cover Art Archive](https://coverartarchive.org). Discogs' own pictures are only shown live, since its [terms](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use) limit keeping them. VinylKrate isn't affiliated with Discogs.
 
 ## How the phone reaches the server
 

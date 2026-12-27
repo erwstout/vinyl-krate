@@ -8,7 +8,7 @@ import { phone } from "./phone.ts";
 interface Session {
   /** Undefined while the saved login is being read; null when nobody is logged in. */
   home: HomeAssistant | null | undefined;
-  /** For screens behind the login: throws without one. */
+  /** Null without a login. */
   api: Api | null;
   finishLogin: (answer: { code?: string; state?: string }) => Promise<void>;
   logOut: () => Promise<void>;
@@ -52,4 +52,11 @@ export function useSession(): Session {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useSession needs a SessionProvider");
   return session;
+}
+
+/** The connection to the server, for screens that only show when someone is logged in. */
+export function useConnection(): { home: HomeAssistant; api: Api } {
+  const { home, api } = useSession();
+  if (!home || !api) throw new Error("This screen needs a login");
+  return { home, api };
 }

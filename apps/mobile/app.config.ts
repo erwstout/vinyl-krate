@@ -26,6 +26,8 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    // Only for scanning barcodes, so no microphone.
+    ["expo-camera", { recordAudioAndroid: false }],
     // allowBackup is off, so there are no backup rules to set.
     ["expo-secure-store", { configureAndroidBackup: false }],
     ["expo-splash-screen", { backgroundColor: "#0D0E12", image: "./assets/symbol-on-dark.png", imageWidth: 120 }],

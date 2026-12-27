@@ -5,16 +5,23 @@ import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
-import { validator } from "hono/validator";
 import { pinoLogger } from "hono-pino";
 import { type Env, identifyCaller } from "./caller.ts";
 import type { Database } from "./db/client.ts";
+import type { CoverStore } from "./covers.ts";
 import { AppError, withoutQueryValues } from "./errors.ts";
 import { log } from "./log.ts";
+import type { Lookups } from "./lookups.ts";
+import { collectionRoutes, lookupRoutes } from "./routes.ts";
+import { jsonBody } from "./validate.ts";
 import { version as buildVersion } from "./version.ts";
 
 export interface AppOptions {
   database: Database;
+  lookups: Lookups;
+  covers: CoverStore;
+  /** Called when a record was added, to look for its cover. */
+  onRecordAdded?: () => void;
   /** The page Home Assistant shows and the test cover. */
   assetsDir: string;
   /** Running as a Home Assistant app, which says who is calling. */
@@ -33,14 +40,7 @@ export const MAX_JSON_BYTES = 1024 * 1024;
 function connectionRoutes({ assetsDir, version = buildVersion }: AppOptions) {
   return new Hono<Env>()
     .get("/", (c) => c.json({ version, user: c.var.user } satisfies Connection))
-    .post(
-      "/echo",
-      validator("json", (value, c) => {
-        const parsed = echoSchema.safeParse(value);
-        return parsed.success ? parsed.data : c.json({ error: "Send a short text" } satisfies ApiErrorBody, 400);
-      }),
-      (c) => c.json(c.req.valid("json")),
-    )
+    .post("/echo", jsonBody(echoSchema), (c) => c.json(c.req.valid("json")))
     .get("/cover", async (c) => {
       c.header("Content-Type", "image/png");
       // Every check has to load it again.
@@ -67,6 +67,8 @@ function createApi(options: AppOptions) {
       })
       .use(identifyCaller(homeAssistant))
       .route("/connection", connectionRoutes(options))
+      .route("/", collectionRoutes(options))
+      .route("/", lookupRoutes(options))
       .all("*", (c) => c.json({ error: "Not found" } satisfies ApiErrorBody, 404))
   );
 }

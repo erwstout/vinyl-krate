@@ -1,0 +1,74 @@
+import {
+  addRecordSchema,
+  type ApiErrorBody,
+  copyFieldsSchema,
+  discogsTokenSchema,
+  lookupQuerySchema,
+  lookupSources,
+  newCopySchema,
+  z,
+} from "@vinylkrate/shared";
+import { Hono } from "hono";
+import type { AppOptions } from "./app.ts";
+import type { Env } from "./caller.ts";
+import { addCopy, addRecord, deleteCopy, getRecord, listRecords, updateCopy } from "./records.ts";
+import { jsonBody, pathParams, queryParams } from "./validate.ts";
+
+const recordId = pathParams(z.object({ id: z.coerce.number().int().positive() }));
+const copyId = pathParams(z.object({ id: z.uuid() }));
+const albumParams = pathParams(z.object({ source: z.enum(lookupSources), album: z.string().min(1).max(40) }));
+
+/** The records, their copies and their covers. */
+export function collectionRoutes({ database: { db }, lookups, covers, onRecordAdded }: AppOptions) {
+  return new Hono<Env>()
+    .get("/records", async (c) => c.json(await listRecords(db)))
+    .post("/records", jsonBody(addRecordSchema), async (c) => {
+      const id = await addRecord(db, lookups, c.req.valid("json"));
+      onRecordAdded?.();
+      return c.json({ id }, 201);
+    })
+    .get("/records/:id", recordId, async (c) => c.json(await getRecord(db, c.req.valid("param").id)))
+    .post("/records/:id/copies", recordId, jsonBody(newCopySchema), async (c) => {
+      await addCopy(db, c.req.valid("param").id, c.req.valid("json"));
+      return c.body(null, 204);
+    })
+    .get("/records/:id/discogs-cover", recordId, async (c) => {
+      const { source, sourceId } = await getRecord(db, c.req.valid("param").id);
+      return c.json({ url: source === "discogs" && sourceId ? await lookups.discogsCover(sourceId) : null });
+    })
+    .put("/copies/:id", copyId, jsonBody(copyFieldsSchema), async (c) => {
+      await updateCopy(db, c.req.valid("param").id, c.req.valid("json"));
+      return c.body(null, 204);
+    })
+    .delete("/copies/:id", copyId, async (c) => {
+      await deleteCopy(db, c.req.valid("param").id);
+      return c.body(null, 204);
+    })
+    .get("/covers/:name", async (c) => {
+      const cover = await covers.read(c.req.param("name"));
+      if (!cover) return c.json({ error: "Not found" } satisfies ApiErrorBody, 404);
+      c.header("Content-Type", "image/jpeg");
+      // A name never gets other bytes.
+      c.header("Cache-Control", "private, max-age=31536000, immutable");
+      return c.body(cover);
+    });
+}
+
+/** Searching the outside sources, and the Discogs token that needs. */
+export function lookupRoutes({ lookups }: AppOptions) {
+  return new Hono<Env>()
+    .get("/lookups", queryParams(lookupQuerySchema), async (c) => {
+      const query = c.req.valid("query");
+      return c.json(await ("barcode" in query ? lookups.searchBarcode(query.barcode) : lookups.searchText(query.q)));
+    })
+    .get("/lookups/:source/:album/pressings", albumParams, async (c) => {
+      const { source, album } = c.req.valid("param");
+      return c.json(await lookups.pressings(source, album));
+    })
+    .get("/settings/discogs", async (c) => c.json(await lookups.discogsStatus()))
+    .put("/settings/discogs", jsonBody(discogsTokenSchema), async (c) => c.json(await lookups.saveDiscogsToken(c.req.valid("json").token)))
+    .delete("/settings/discogs", async (c) => {
+      await lookups.removeDiscogsToken();
+      return c.body(null, 204);
+    });
+}
