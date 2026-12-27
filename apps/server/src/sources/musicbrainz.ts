@@ -1,5 +1,5 @@
-import { albumKey, barcodeForms, type Pressing, plainText, z } from "@vinylkrate/shared";
-import { commaList, list, opt, SourceClient, SourceError, type SourceOptions, yearOf } from "./client.ts";
+import { albumKey, barcodeForms, type Pressing, plainText, sourceIdSchemas, z } from "@vinylkrate/shared";
+import { commaList, items, list, opt, SourceClient, type SourceOptions, yearOf } from "./client.ts";
 import type { Release } from "./types.ts";
 
 const API = "https://musicbrainz.org/ws/2/";
@@ -10,10 +10,12 @@ const RETRIES = 5;
 
 export const COVER_ART_ARCHIVE = "https://coverartarchive.org";
 
+/** Checked, because IDs go into the Cover Art Archive's addresses. */
+const mbid = sourceIdSchemas.musicbrainz;
 const artistCredit = list(z.object({ name: z.string(), joinphrase: opt(z.string()) }));
 const labelInfo = list(z.object({ "catalog-number": opt(z.string()), label: opt(z.object({ name: z.string() })) }));
 const release = z.object({
-  id: z.string(),
+  id: mbid,
   title: z.string(),
   disambiguation: opt(z.string()),
   date: opt(z.string()),
@@ -21,14 +23,14 @@ const release = z.object({
   barcode: opt(z.string()),
   "artist-credit": artistCredit,
   "label-info": labelInfo,
-  "release-group": opt(z.object({ id: z.string() })),
+  "release-group": opt(z.object({ id: mbid })),
   media: list(z.object({ format: opt(z.string()) })),
 });
 type ReleaseAnswer = z.infer<typeof release>;
-const searchAnswer = z.object({ releases: list(release) });
+const searchAnswer = z.object({ releases: items(release) });
 
 const fullRelease = release.extend({
-  "release-group": opt(z.object({ id: z.string(), genres: list(z.object({ name: z.string(), count: opt(z.number()) })) })),
+  "release-group": opt(z.object({ id: mbid, genres: list(z.object({ name: z.string(), count: opt(z.number()) })) })),
   media: list(
     z.object({
       format: opt(z.string()),
@@ -37,9 +39,10 @@ const fullRelease = release.extend({
   ),
 });
 
-const groupsAnswer = z.object({ "release-groups": list(z.object({ id: z.string(), title: z.string(), "artist-credit": artistCredit })) });
+const group = z.object({ id: mbid, title: z.string(), "primary-type": opt(z.string()), "artist-credit": artistCredit });
+const groupsAnswer = z.object({ "release-groups": items(group) });
 const urlAnswer = z.object({
-  relations: list(z.object({ release: opt(z.object({ id: z.string() })), release_group: opt(z.object({ id: z.string() })) })),
+  relations: items(z.object({ release: opt(z.object({ id: mbid })), release_group: opt(z.object({ id: mbid })) })),
 });
 
 /** Something the Cover Art Archive may have a cover for. */
@@ -62,31 +65,30 @@ export class MusicBrainz {
     this.client = new SourceClient({ name: "MusicBrainz", minIntervalMs: MIN_INTERVAL_MS, ...options, retries: RETRIES });
   }
 
-  searchText(text: string): Promise<Pressing[]> {
+  searchText(text: string, signal?: AbortSignal): Promise<Pressing[]> {
     const words = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
     if (words.length === 0) return Promise.resolve([]);
-    return this.search(`(${words.map(quoted).join(" AND ")}) OR catno:${quoted(text)}`);
+    return this.search(`(${words.map(quoted).join(" AND ")}) OR catno:${quoted(text)}`, signal);
   }
 
-  searchBarcode(barcode: string): Promise<Pressing[]> {
+  searchBarcode(barcode: string, signal?: AbortSignal): Promise<Pressing[]> {
     return this.search(
       barcodeForms(barcode)
         .map((form) => `barcode:${quoted(form)}`)
         .join(" OR "),
+      signal,
     );
   }
 
   /** Every vinyl pressing of an album, up to 100. */
-  pressings(album: string): Promise<Pressing[]> {
-    return this.search(`rgid:${quoted(album)}`);
+  pressings(album: string, signal?: AbortSignal): Promise<Pressing[]> {
+    return this.search(`rgid:${quoted(album)}`, signal);
   }
 
-  async release(id: string): Promise<Release | null> {
-    const json = await this.get(`release/${encodeURIComponent(id)}`, { inc: "artist-credits+labels+recordings+release-groups+genres" });
-    if (json === null) return null;
-    const answer = fullRelease.safeParse(json);
-    if (!answer.success) throw new SourceError("MusicBrainz sent something VinylKrate can't read");
-    const r = answer.data;
+  async release(id: string, signal?: AbortSignal): Promise<Release | null> {
+    const inc = "artist-credits+labels+recordings+release-groups+genres";
+    const r = await this.get(fullRelease, `release/${encodeURIComponent(id)}`, { inc }, signal);
+    if (!r) return null;
     // Box sets can hold CDs with the same songs.
     const discs = r.media.some(isVinyl) ? r.media.filter(isVinyl) : r.media;
     const { thumb: _thumb, cover: _cover, ...facts } = toPressing(r);
@@ -104,34 +106,34 @@ export class MusicBrainz {
   /** What MusicBrainz knows as this Discogs release or master, if someone has linked them. */
   async fromDiscogs(kind: "release" | "master", id: string): Promise<CoverSubject | null> {
     const inc = kind === "release" ? "release-rels" : "release-group-rels";
-    const answer = urlAnswer.safeParse(await this.get("url", { resource: `https://www.discogs.com/${kind}/${id}`, inc }));
-    for (const relation of answer.data?.relations ?? []) {
+    const answer = await this.get(urlAnswer, "url", { resource: `https://www.discogs.com/${kind}/${id}`, inc });
+    for (const relation of answer?.relations ?? []) {
       if (relation.release) return { type: "release", id: relation.release.id };
       if (relation.release_group) return { type: "release-group", id: relation.release_group.id };
     }
     return null;
   }
 
-  /** The album with exactly this artist and title. */
+  /** The album with exactly this artist and title. Null when there are several: the wrong cover is worse than none. */
   async album(artist: string, title: string): Promise<CoverSubject | null> {
-    const answer = groupsAnswer.safeParse(
-      await this.get("release-group", { query: `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`, limit: "25" }),
-    );
+    const answer = await this.get(groupsAnswer, "release-group", { query: `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`, limit: "25" });
     const key = albumKey({ artist, title });
-    const group = answer.data?.["release-groups"].find((g) => albumKey({ artist: artistOf(g["artist-credit"]), title: g.title }) === key);
-    return group ? { type: "release-group", id: group.id } : null;
+    const named = (answer?.["release-groups"] ?? []).filter((g) => albumKey({ artist: artistOf(g["artist-credit"]), title: g.title }) === key);
+    // A single often has its album's name.
+    const [only, another] = named.length > 1 ? named.filter((g) => g["primary-type"] === "Album") : named;
+    return only && !another ? { type: "release-group", id: only.id } : null;
   }
 
-  private async search(query: string): Promise<Pressing[]> {
+  private async search(query: string, signal?: AbortSignal): Promise<Pressing[]> {
     // The star also finds '12" Vinyl'.
-    const answer = searchAnswer.safeParse(await this.get("release", { query: `(${query}) AND format:*vinyl`, limit: "100" }));
-    return (answer.data?.releases ?? []).map(toPressing);
+    const answer = await this.get(searchAnswer, "release", { query: `(${query}) AND format:*vinyl`, limit: "100" }, signal);
+    return (answer?.releases ?? []).map(toPressing);
   }
 
-  private get(path: string, params: Record<string, string>): Promise<unknown> {
+  private get<T extends z.ZodType>(schema: T, path: string, params: Record<string, string>, signal?: AbortSignal): Promise<z.output<T> | null> {
     const url = new URL(path, API);
     url.search = new URLSearchParams({ ...params, fmt: "json" }).toString();
-    return this.client.get(url);
+    return this.client.get(url, schema, signal);
   }
 }
 

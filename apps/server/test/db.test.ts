@@ -131,18 +131,11 @@ describe("transactions", () => {
     expect(await keys(db)).toEqual(["outside"]);
   });
 
-  it("undoes a nested transaction without the outer one", async () => {
+  it("refuses one inside another instead of waiting for itself", async () => {
     const { db } = await testDatabase();
-    await db.transaction(async (t) => {
-      await t.insert(settings).values({ key: "outer", value: 1 });
-      await t
-        .transaction(async (inner) => {
-          await inner.insert(settings).values({ key: "inner", value: 1 });
-          throw new Error("undo inner");
-        })
-        .catch(() => {});
-    });
-    expect(await keys(db)).toEqual(["outer"]);
+    await expect(db.transaction(() => db.transaction(async () => {}))).rejects.toThrow("open already");
+    await db.insert(settings).values({ key: "after", value: 1 });
+    expect(await keys(db)).toEqual(["after"]);
   });
 
   it("makes a batch all or nothing", async () => {

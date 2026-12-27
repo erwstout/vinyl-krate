@@ -1,9 +1,12 @@
 import { color, font } from "@vinylkrate/ui";
 import { Image, type ImageStyle } from "expo-image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type StyleProp, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { ServerImage } from "./ServerImage.tsx";
 import { useConnection } from "./Session.tsx";
+import { SECOND } from "./time.ts";
+
+const RETRY_AFTER = 30 * SECOND;
 
 export interface CoverProps {
   /** A path on VinylKrate's server, or an address at a source. Null: none. */
@@ -20,13 +23,28 @@ export function Cover({ source, title, artist, size, style }: CoverProps) {
   const { home } = useConnection();
   /** The one that couldn't load: another one gets its own chance. */
   const [failed, setFailed] = useState<string | null>(null);
+  const stored = source?.startsWith("/") ?? false;
+  // One on the server is there, so a failure is the connection's. A source may simply have none.
+  useEffect(() => {
+    if (failed === null || !stored) return;
+    const timer = setTimeout(() => setFailed(null), RETRY_AFTER);
+    return () => clearTimeout(timer);
+  }, [failed, stored]);
   const alt = `${title} by ${artist}, front cover`;
   const box = [{ width: size, height: size, backgroundColor: color.surface }, style];
   if (source === null || source === failed) return <Sleeve title={title} artist={artist} size={size} style={style} />;
-  if (source.startsWith("/")) return <ServerImage home={home} path={source} alt={alt} style={box} onError={() => setFailed(source)} />;
+  if (stored) return <ServerImage home={home} path={source} alt={alt} style={box} onError={() => setFailed(source)} />;
   // Not on the phone's disk: Discogs' pictures may not be kept.
   return <Image source={source} alt={alt} style={box} cachePolicy="memory" onError={() => setFailed(source)} />;
 }
+
+/** Makes circles as wide as a part of `size`: a record is a few of them. */
+export const circleIn = (size: number) => (part: number, backgroundColor: string) => ({
+  width: size * part,
+  height: size * part,
+  borderRadius: size,
+  backgroundColor,
+});
 
 /** The paper and the label showing through its hole. */
 const papers = [
@@ -41,7 +59,7 @@ const paperFor = (title: string) => papers[[...title].reduce((sum, letter) => su
 
 function Sleeve({ title, artist, size, style }: Omit<CoverProps, "source">) {
   const { paper, label } = paperFor(title);
-  const circle = (part: number, backgroundColor: string) => ({ width: size * part, height: size * part, borderRadius: size, backgroundColor });
+  const circle = circleIn(size);
   const text = { fontSize: Math.max(9, size * 0.095), lineHeight: Math.max(11, size * 0.115) };
   return (
     <View

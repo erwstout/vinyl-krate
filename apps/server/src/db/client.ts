@@ -9,17 +9,6 @@ import * as schema from "./schema.ts";
 
 export type Db = SqliteRemoteDatabase<typeof schema>;
 
-type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
-/** The transaction (or savepoint) the current async context runs in. */
-interface OpenTransaction {
-  /** The lock's owner. */
-  id: symbol;
-  tx?: Transaction;
-  /** Settles when the last nested transaction has ended: SQLite's savepoints are a stack, so siblings take turns. */
-  nested: Promise<void>;
-}
-
 /** The database, or an open transaction: functions that take this work inside or outside one. */
 export type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
 
@@ -43,10 +32,8 @@ const STATEMENT_CACHE_SIZE = 200;
  * it (e.g. a shared or cached lookup): that query waits for the lock and the
  * transaction waits for the query, a deadlock. Start such queries inside.
  *
- * `db.transaction()` inside a transaction joins it as a savepoint, so functions
- * that open their own can be combined into one bigger all-or-nothing step.
- * Nested ones started together run one after another. Don't write with the
- * outer transaction while one runs: undoing it would undo that write too.
+ * `db.transaction()` inside a transaction is refused for the same reason: pass
+ * the open one along as a `Conn`.
  */
 export function openDatabase(file: string): Database {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -91,24 +78,22 @@ export function openDatabase(file: string): Database {
 
   // Transaction lock. The owner's queries (tracked through async context) go
   // straight through; everyone else waits for the transaction to finish.
-  const context = new AsyncLocalStorage<OpenTransaction>();
-  const isOwner = () => owner !== null && context.getStore()?.id === owner;
+  const context = new AsyncLocalStorage<symbol>();
   let owner: symbol | null = null;
+  const isOwner = () => owner !== null && context.getStore() === owner;
   let released: Promise<void> = Promise.resolve();
   const waitTurn = async () => {
     while (owner && !isOwner()) await released;
   };
-  const withLock = async <T>(fn: (id: symbol) => Promise<T>): Promise<T> => {
+  const withLock = async <T>(fn: () => Promise<T>): Promise<T> => {
     // Inline wait, so taking the lock happens in the same tick as the check.
     while (owner) await released;
     const me = Symbol("transaction");
-    let release!: () => void;
-    released = new Promise((resolve) => {
-      release = resolve;
-    });
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    released = promise;
     owner = me;
     try {
-      return await context.run({ id: me, nested: Promise.resolve() }, () => fn(me));
+      return await context.run(me, fn);
     } finally {
       owner = null;
       release();
@@ -139,43 +124,24 @@ export function openDatabase(file: string): Database {
   );
 
   const transaction = db.transaction.bind(db);
-  /**
-   * Starts a transaction and runs `fn` with it in the async context, so a
-   * nested db.transaction() finds it. SQLite can roll back by itself (a full
-   * disk); Drizzle's own rollback then fails, so `fn`'s error is kept.
-   */
-  const begin = async <T>(id: symbol, start: Db["transaction"], fn: (tx: Transaction) => Promise<T>, config?: Parameters<Db["transaction"]>[1]) => {
-    let failed: { err: unknown } | undefined;
-    try {
-      return await start(async (tx) => {
-        const open: OpenTransaction = { id, tx, nested: Promise.resolve() };
-        try {
-          return await context.run(open, () => fn(tx));
-        } catch (err) {
-          failed = { err };
-          throw err;
-        } finally {
-          // Nested ones still queued (Promise.all rejects early) must end first: later they'd run outside any transaction.
-          for (let last: Promise<void> | undefined; last !== open.nested; ) {
-            last = open.nested;
-            await last;
+  db.transaction = async (fn, config) => {
+    if (isOwner()) throw new Error("A transaction is open already: use that one");
+    return withLock(async () => {
+      let failed: { err: unknown } | undefined;
+      try {
+        return await transaction(async (tx) => {
+          try {
+            return await fn(tx);
+          } catch (err) {
+            failed = { err };
+            throw err;
           }
-        }
-      }, config);
-    } catch (err) {
-      throw failed ? failed.err : err;
-    }
-  };
-  db.transaction = (fn, config) => {
-    const open = isOwner() ? context.getStore() : undefined;
-    if (!open?.tx) return withLock((id) => begin(id, transaction, fn, config));
-    const { id, tx } = open;
-    const result = open.nested.then(() => begin(id, (inner) => tx.transaction(inner), fn));
-    open.nested = result.then(
-      () => {},
-      () => {},
-    );
-    return result;
+        }, config);
+      } catch (err) {
+        // SQLite can roll back by itself (a full disk). Drizzle's own rollback then fails, which would hide why.
+        throw failed ? failed.err : err;
+      }
+    });
   };
 
   return {

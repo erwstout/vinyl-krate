@@ -19,7 +19,7 @@ Still to come: use without a signal, a wantlist, artist pages, your own photos a
 You need Home Assistant OS 2026.11 or newer, reachable at an `https://` address from outside, for example through Home Assistant Cloud (your own domain works too).
 
 1. **Server:** in Home Assistant, open Settings → Apps → the app store, then ⋮ → Repositories, and add `https://github.com/erwstout/vinyl-krate`. Install VinylKrate and start it. More in [the app's guide](deploy/home-assistant/DOCS.md).
-2. **Phone:** open the newest successful [CI run](https://github.com/erwstout/vinyl-krate/actions/workflows/ci.yml), download **vinylkrate-android** at the bottom (you have to be logged in to GitHub), unzip it and install the APK. These builds are for trying out: they are signed with a public debug key.
+2. **Phone:** open the newest successful [CI run on main](https://github.com/erwstout/vinyl-krate/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+is%3Asuccess), download **vinylkrate-android** at the bottom (you have to be logged in to GitHub), unzip it and install the APK. These builds are for trying out: they are signed with a public debug key, so only install ones from here.
 3. Open the app, enter your Home Assistant address and log in. If something doesn't load, Settings → **Connection** checks each part of the way to your server.
 4. In the app's Settings → **Discogs**, paste a [personal access token](https://www.discogs.com/settings/developers). It is free, and Discogs answers nothing without one. Until then searches use MusicBrainz, which knows far fewer pressings.
 

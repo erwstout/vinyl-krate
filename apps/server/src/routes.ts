@@ -4,19 +4,28 @@ import {
   copyFieldsSchema,
   discogsTokenSchema,
   lookupQuerySchema,
-  lookupSources,
   newCopySchema,
+  sourceIdSchemas,
   z,
 } from "@vinylkrate/shared";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { AppOptions } from "./app.ts";
 import type { Env } from "./caller.ts";
+import { lookupDeadline } from "./lookups.ts";
 import { addCopy, addRecord, deleteCopy, getRecord, listRecords, updateCopy } from "./records.ts";
 import { jsonBody, pathParams, queryParams } from "./validate.ts";
 
 const recordId = pathParams(z.object({ id: z.coerce.number().int().positive() }));
 const copyId = pathParams(z.object({ id: z.uuid() }));
-const albumParams = pathParams(z.object({ source: z.enum(lookupSources), album: z.string().min(1).max(40) }));
+const albumParams = pathParams(
+  z.discriminatedUnion("source", [
+    z.object({ source: z.literal("discogs"), album: sourceIdSchemas.discogs }),
+    z.object({ source: z.literal("musicbrainz"), album: sourceIdSchemas.musicbrainz }),
+  ]),
+);
+
+/** Ends when the phone stops waiting, or hung up already. */
+const whileWaiting = (c: Context) => AbortSignal.any([c.req.raw.signal, lookupDeadline()]);
 
 /** The records, their copies and their covers. */
 export function collectionRoutes({ database: { db }, lookups, covers, onRecordAdded }: AppOptions) {
@@ -34,7 +43,7 @@ export function collectionRoutes({ database: { db }, lookups, covers, onRecordAd
     })
     .get("/records/:id/discogs-cover", recordId, async (c) => {
       const { source, sourceId } = await getRecord(db, c.req.valid("param").id);
-      return c.json({ url: source === "discogs" && sourceId ? await lookups.discogsCover(sourceId) : null });
+      return c.json({ url: source === "discogs" && sourceId ? await lookups.discogsCover(sourceId, whileWaiting(c)) : null });
     })
     .put("/copies/:id", copyId, jsonBody(copyFieldsSchema), async (c) => {
       await updateCopy(db, c.req.valid("param").id, c.req.valid("json"));
@@ -59,11 +68,12 @@ export function lookupRoutes({ lookups }: AppOptions) {
   return new Hono<Env>()
     .get("/lookups", queryParams(lookupQuerySchema), async (c) => {
       const query = c.req.valid("query");
-      return c.json(await ("barcode" in query ? lookups.searchBarcode(query.barcode) : lookups.searchText(query.q)));
+      const signal = whileWaiting(c);
+      return c.json(await ("barcode" in query ? lookups.searchBarcode(query.barcode, signal) : lookups.searchText(query.q, signal)));
     })
     .get("/lookups/:source/:album/pressings", albumParams, async (c) => {
       const { source, album } = c.req.valid("param");
-      return c.json(await lookups.pressings(source, album));
+      return c.json(await lookups.pressings(source, album, whileWaiting(c)));
     })
     .get("/settings/discogs", async (c) => c.json(await lookups.discogsStatus()))
     .put("/settings/discogs", jsonBody(discogsTokenSchema), async (c) => c.json(await lookups.saveDiscogsToken(c.req.valid("json").token)))

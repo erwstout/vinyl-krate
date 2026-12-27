@@ -1,7 +1,7 @@
-import { type Album, albumKey, type CollectionRecord, findOwned, lookupSourceNames, searchRecords } from "@vinylkrate/shared";
+import { type Album, type CollectionRecord, findOwned, lookupSourceNames, searchRecords } from "@vinylkrate/shared";
 import { Button, color, font, Icon, IconButton, space, Text } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useChecking } from "../Checking.tsx";
 import { byAlbum } from "../collection.ts";
@@ -9,7 +9,7 @@ import { Cover } from "../Cover.tsx";
 import { count, known, labelAndNumber, listed } from "../format.ts";
 import type { Checked } from "../ownership.ts";
 import { type LookupQuery, useLookup, useRecords } from "../queries.ts";
-import { Screen, Waiting } from "../Screen.tsx";
+import { Screen, Section, Waiting } from "../Screen.tsx";
 
 /** How long typing has to stop before asking Discogs, which allows one search a second. */
 const TYPING_PAUSE_MS = 700;
@@ -30,15 +30,15 @@ export function SearchScreen() {
   const typed = text.trim();
 
   useEffect(() => {
-    if (!typed) return;
+    // Back to what the scan found, if that is where this started.
+    if (!typed) return setQuery(barcode ? { barcode } : null);
     const timer = setTimeout(() => setQuery(typed.length >= MIN_LENGTH ? { q: typed } : null), TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [typed]);
+  }, [typed, barcode]);
 
   const own = byAlbum(searchRecords(records, typed));
-  const ownKeys = new Set(own.map(([first]) => first && albumKey(first)));
   const lookup = useLookup(query);
-  const albums = lookup.data?.albums.filter((album) => !ownKeys.has(albumKey(album))) ?? [];
+  const albums = lookup.data?.albums ?? [];
   /** The answer is for what is typed now. */
   const settled = query !== null && ("barcode" in query ? !typed : query.q === typed);
 
@@ -94,12 +94,12 @@ export function SearchScreen() {
       )}
       {collection.data && query !== null && (typed !== "" || barcode) && (
         <Section title={`On ${lookupSourceNames[(settled && lookup.data?.source) || "discogs"]}`}>
-          {settled && lookup.data?.discogsProblem && <Text tone="muted">{lookup.data.discogsProblem}</Text>}
+          {settled && lookup.data?.problem && <Text tone="muted">{lookup.data.problem}</Text>}
           {!settled || !lookup.data ? (
             <Waiting error={settled ? lookup.error : null} onRetry={lookup.refetch} />
           ) : (
             <>
-              {albums.length === 0 && <Text tone="muted">{own.length > 0 ? "Nothing else." : "Nothing that matches."}</Text>}
+              {albums.length === 0 && <Text tone="muted">Nothing that matches.</Text>}
               {albums.map((album) => (
                 <FoundAlbum
                   key={`${album.albumId} ${album.pressings[0]?.sourceId}`}
@@ -113,17 +113,6 @@ export function SearchScreen() {
         </Section>
       )}
     </Screen>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <Text variant="heading" style={styles.sectionTitle}>
-        {title}
-      </Text>
-      {children}
-    </View>
   );
 }
 
@@ -192,8 +181,6 @@ const styles = StyleSheet.create({
   input: { flex: 1, height: 52, color: color.onPaper, fontFamily: font.body, fontSize: 16 },
   footer: { flexDirection: "row", gap: 10 },
   half: { flex: 1 },
-  section: { gap: 14 },
-  sectionTitle: { fontSize: 22, lineHeight: 27 },
   row: { flexDirection: "row", alignItems: "center", gap: 16 },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 20, lineHeight: 23 },

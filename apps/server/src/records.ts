@@ -5,11 +5,18 @@ import { copies, releases } from "./db/schema.ts";
 import { AppError } from "./errors.ts";
 import type { Lookups } from "./lookups.ts";
 import { sourceUrls } from "./sources/types.ts";
+import { MINUTE } from "./time.ts";
 
 type ReleaseRow = typeof releases.$inferSelect;
 type CopyRow = typeof copies.$inferSelect;
 
+/** A cover is found within this time after a record is added, or it is one that takes until the next try. */
+const COVER_SEARCH = 2 * MINUTE;
+
 const notFound = () => new AppError("This record isn't in the collection any more", 404);
+
+/** Two added within a millisecond stay in the order they came. */
+const oldestFirst = [asc(copies.addedAt), asc(sql`${copies}.rowid`)];
 
 const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` : null);
 
@@ -21,14 +28,20 @@ function toRecord(row: ReleaseRow, rows: CopyRow[]): CollectionRecord {
     ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color },
     cover: coverUrl(row.cover),
     thumb: coverUrl(row.thumb),
-    coverPending: row.coverCheckedAt === null,
+    coverPending: row.coverCheckedAt === null && rows.some(({ addedAt }) => Date.now() - Date.parse(addedAt) < COVER_SEARCH),
     copies: rows.map(toCopy),
   };
 }
 
 /** The whole collection: the phone searches, sorts and filters it by itself. */
 export async function listRecords(db: Db): Promise<CollectionRecord[]> {
-  const [releaseRows, copyRows] = await db.batch([db.select().from(releases), db.select().from(copies).orderBy(asc(copies.addedAt), asc(copies.id))]);
+  const [releaseRows, copyRows] = await db.batch([
+    db.select().from(releases),
+    db
+      .select()
+      .from(copies)
+      .orderBy(...oldestFirst),
+  ]);
   const byRelease = Map.groupBy(copyRows, (copy) => copy.releaseId);
   return releaseRows.map((row) => toRecord(row, byRelease.get(row.id) ?? []));
 }
@@ -36,7 +49,11 @@ export async function listRecords(db: Db): Promise<CollectionRecord[]> {
 export async function getRecord(db: Conn, id: number): Promise<RecordPage> {
   const row = await db.select().from(releases).where(eq(releases.id, id)).get();
   if (!row) throw notFound();
-  const copyRows = await db.select().from(copies).where(eq(copies.releaseId, id)).orderBy(asc(copies.addedAt), asc(copies.id));
+  const copyRows = await db
+    .select()
+    .from(copies)
+    .where(eq(copies.releaseId, id))
+    .orderBy(...oldestFirst);
   return { ...toRecord(row, copyRows), tracks: row.tracks, details: row.details, sourceUrl: row.sourceId && sourceUrls[row.source](row.sourceId) };
 }
 
@@ -67,13 +84,16 @@ export async function addCopy(db: Db, releaseId: number, copy: NewCopy): Promise
 
 /**
  * Adds the copy to the record that `findRecord` finds or makes, and returns
- * that record's ID. Does nothing when the copy is already there: the phone
- * sends it again when the first answer got lost.
+ * that record's ID. A copy that is already there only gets the new values: the
+ * phone sends it again, maybe corrected, when the first answer got lost.
  */
 function addOnce(db: Db, copy: NewCopy, findRecord: (tx: Conn) => Promise<number | undefined>): Promise<number> {
   return db.transaction(async (tx) => {
     const added = await tx.select({ releaseId: copies.releaseId }).from(copies).where(eq(copies.id, copy.id)).get();
-    if (added) return added.releaseId;
+    if (added) {
+      await updateCopy(tx, copy.id, copy);
+      return added.releaseId;
+    }
     const releaseId = await findRecord(tx);
     if (releaseId === undefined) throw notFound();
     await tx.insert(copies).values({ ...copy, releaseId });
@@ -81,7 +101,7 @@ function addOnce(db: Db, copy: NewCopy, findRecord: (tx: Conn) => Promise<number
   });
 }
 
-export async function updateCopy(db: Db, id: string, fields: CopyFields): Promise<void> {
+export async function updateCopy(db: Conn, id: string, fields: CopyFields): Promise<void> {
   const updated = await db.update(copies).set(fields).where(eq(copies.id, id)).returning({ id: copies.id });
   if (updated.length === 0) throw notFound();
 }

@@ -10,11 +10,13 @@ import { errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { SourceError, USER_AGENT } from "./sources/client.ts";
 import { COVER_ART_ARCHIVE, type CoverSubject, type MusicBrainz } from "./sources/musicbrainz.ts";
+import { readBytes, TooLargeError } from "./sources/readBytes.ts";
 import { HOUR } from "./time.ts";
 
 /** Stored names are content hashes, so a name never points at changed bytes. */
 const NAME = /^[a-f0-9]{32}\.jpg$/;
-const MAX_COVER_BYTES = 10 * 1024 * 1024;
+/** By width in pixels. Real ones are about a tenth of this. */
+const MAX_BYTES = { 1200: 10 * 1024 * 1024, 500: 3 * 1024 * 1024 } as const;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
@@ -138,12 +140,20 @@ export class CoverFinder {
 
   private async find(release: Release): Promise<{ cover: string; thumb: string; color: string | null } | null> {
     const { store } = this.options;
+    let failed: SourceError | null = null;
     for await (const subject of this.subjects(release)) {
-      const [large, small] = await Promise.all([this.download(subject, 1200), this.download(subject, 500)]);
-      if (!small) continue;
-      const thumb = await store.save(small);
-      return { thumb, cover: large ? await store.save(large) : thumb, color: coverColor(small) };
+      try {
+        const [large, small] = await Promise.all([this.download(subject, 1200), this.download(subject, 500)]);
+        if (!small) continue;
+        const thumb = await store.save(small);
+        return { thumb, cover: large ? await store.save(large) : thumb, color: coverColor(small) };
+      } catch (err) {
+        // The next place may work. If none does, this one is worth another try later.
+        if (!(err instanceof SourceError)) throw err;
+        failed = err;
+      }
     }
+    if (failed) throw failed;
     return null;
   }
 
@@ -173,17 +183,23 @@ export class CoverFinder {
   /** The front cover, or null when there is none. */
   private async download({ type, id }: CoverSubject, size: 500 | 1200): Promise<Uint8Array | null> {
     const { fetch: fetchImpl = fetch } = this.options;
-    const res = await fetchImpl(`${COVER_ART_ARCHIVE}/${type}/${id}/front-${size}`, {
-      headers: { "User-Agent": USER_AGENT },
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    });
-    if (!res.ok || Number(res.headers.get("content-length")) > MAX_COVER_BYTES) {
+    try {
+      const res = await fetchImpl(`${COVER_ART_ARCHIVE}/${type}/${id}/front-${size}`, {
+        headers: { "User-Agent": USER_AGENT },
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      });
+      if (res.ok) {
+        const bytes = await readBytes(res, MAX_BYTES[size]);
+        return isJpeg(bytes) ? bytes : null;
+      }
       await res.body?.cancel();
-      if (res.ok || res.status === 404) return null;
+      // Not there, or taken down. Asking again wouldn't change that.
+      if (res.status < 500 && res.status !== 408 && res.status !== 429) return null;
       throw new SourceError(`The Cover Art Archive answered with an error (${res.status})`, res.status);
+    } catch (err) {
+      if (err instanceof TooLargeError) return null;
+      throw err instanceof SourceError ? err : new SourceError("The Cover Art Archive didn't answer");
     }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    return isJpeg(bytes) && bytes.length <= MAX_COVER_BYTES ? bytes : null;
   }
 
   private async removeUnused(): Promise<void> {

@@ -1,4 +1,14 @@
-import { type AddRecord, type Condition, type Copy, type CopyFields, conditionNames, conditions, emptyCopy, type RecordPage } from "@vinylkrate/shared";
+import {
+  type AddRecord,
+  type Condition,
+  type Copy,
+  type CopyFields,
+  conditionNames,
+  conditions,
+  emptyCopy,
+  MAX_PAID_CENTS,
+  type RecordPage,
+} from "@vinylkrate/shared";
 import { Button, Chip, color, space, Text, TextField } from "@vinylkrate/ui";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { randomUUID } from "expo-crypto";
@@ -44,7 +54,17 @@ function OwnedRecord({ recordId, copyId }: { recordId: number; copyId?: string }
   const { data: record, error, refetch } = useRecord(recordId);
   if (!record) return <Waiting error={error} onRetry={refetch} />;
   const copy = record.copies.find(({ id }) => id === copyId);
-  return copy ? <ExistingCopy record={record} copy={copy} /> : <AnotherCopy record={record} />;
+  if (copy) return <ExistingCopy record={record} copy={copy} />;
+  return copyId ? <GoneCopy /> : <AnotherCopy record={record} />;
+}
+
+/** Someone else in the household can delete it. Never a blank form in its place: saving that would add a copy. */
+function GoneCopy() {
+  return (
+    <Screen title="This copy is gone">
+      <Text tone="muted">It isn’t in your collection any more.</Text>
+    </Screen>
+  );
 }
 
 const about = ({ title, artist, year, catalogNumber, cover }: RecordPage) => ({ title, artist, facts: known(year, catalogNumber), cover });
@@ -107,6 +127,7 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
   const save = () => {
     const paidCents = parsePrice(price);
     if (paidCents === undefined) return setPriceError("Only a number, such as 24.50");
+    if (paidCents !== null && paidCents > MAX_PAID_CENTS) return setPriceError("That is more than VinylKrate can keep");
     onSave({ ...fields, paidCents, id });
   };
   const pickDate = () =>

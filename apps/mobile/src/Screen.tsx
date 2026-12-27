@@ -36,6 +36,18 @@ export function Screen({ title, header, children, footer }: ScreenProps) {
   );
 }
 
+/** A heading with what belongs under it. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text variant="heading" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 /** In place of content that is loading or couldn't. */
 export function Waiting({ error, onRetry }: { error?: Error | null; onRetry: () => void }) {
   return (
@@ -59,6 +71,8 @@ const styles = StyleSheet.create({
   content: { gap: space.l, padding: 16, paddingBottom: space.xl },
   back: { marginLeft: -10 },
   footer: { padding: 16, paddingTop: space.s, gap: 10 },
+  section: { gap: 12 },
+  sectionTitle: { fontSize: 22, lineHeight: 27 },
   waiting: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: space.l, padding: space.xl },
   message: { textAlign: "center" },
 });

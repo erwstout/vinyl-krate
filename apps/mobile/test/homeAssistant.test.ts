@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "../src/api.ts";
 import { connectionChecks } from "../src/checks.ts";
 import { HomeAssistant } from "../src/homeAssistant/HomeAssistant.ts";
-import { finishLogin, type Login, REDIRECT_URI, savedLogin, startLogin } from "../src/homeAssistant/login.ts";
+import { finishLogin, forgetLogin, type Login, REDIRECT_URI, revokeLogin, savedLogin, startLogin } from "../src/homeAssistant/login.ts";
 import { fakeHomeAssistant } from "./fakeHomeAssistant.ts";
 import { testPlatform } from "./platform.ts";
 
@@ -53,10 +53,20 @@ describe("login", () => {
 
   it("is forgotten on both sides when logging out", async () => {
     const home = await connect();
-    await home.logOut();
+    await forgetLogin(platform);
+    expect(await revokeLogin(platform, home.login)).toBe(true);
     expect(await savedLogin(platform)).toBeNull();
     expect(ha.state.refreshTokens.size).toBe(0);
     await expect(home.fetch("/api/connection")).rejects.toMatchObject({ problem: "login" });
+    ha.close();
+    expect(await revokeLogin(platform, home.login)).toBe(false);
+  });
+
+  it("isn't read from storage that makes no sense", async () => {
+    for (const text of ["", "{", '{"address":1}']) {
+      platform.stored.set("home-assistant.login", text);
+      expect(await savedLogin(platform)).toBeNull();
+    }
   });
 });
 
@@ -117,9 +127,35 @@ describe("requests through ingress", () => {
   });
 
   it("asks for a login when Home Assistant no longer knows this one", async () => {
-    const home = await connect();
+    const refused = vi.fn();
+    const home = new HomeAssistant(platform, await logIn(), refused);
     ha.state.refreshTokens.clear();
     await expect(home.fetch("/api/connection")).rejects.toMatchObject({ problem: "login" });
+    expect(refused).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the login when something else refuses, such as a ban on this address", async () => {
+    const login = await logIn();
+    const refused = vi.fn();
+    const banned = testPlatform({ fetch: async () => new Response("403: Forbidden", { status: 403 }) });
+    await expect(new HomeAssistant(banned, login, refused).fetch("/api/connection")).rejects.toMatchObject({ problem: "unexpected" });
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for an answer that breaks off, and works again after", async () => {
+    let stalling = true;
+    const stalled = () => new Response(new ReadableStream({ start: (stream) => stream.enqueue(new TextEncoder().encode("{")) }));
+    const flaky = testPlatform({ timeoutMs: 100, fetch: (url, init) => (stalling ? Promise.resolve(stalled()) : fetch(url, init)) });
+    const home = new HomeAssistant(flaky, await logIn());
+    await Promise.all([1, 2].map(() => expect(home.fetch("/api/connection")).rejects.toMatchObject({ problem: "unreachable" })));
+    stalling = false;
+    flaky.timeoutMs = 5000;
+    expect((await home.fetch("/api/connection")).status).toBe(200);
+  });
+
+  it("says so when Home Assistant's commands change", async () => {
+    ha.state.sessionField = "token";
+    await expect((await connect()).fetch("/api/connection")).rejects.toMatchObject({ problem: "unexpected" });
   });
 
   it("gives images the session, and a new one after a failure", async () => {

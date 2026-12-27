@@ -1,3 +1,4 @@
+import { errorMessage } from "@vinylkrate/shared";
 import { Button, color, Icon, space, Text } from "@vinylkrate/ui";
 import { type Href, useRouter } from "expo-router";
 import type { ReactNode } from "react";
@@ -10,10 +11,21 @@ export function SettingsScreen() {
   const { home } = useConnection();
   const { logOut } = useSession();
   const { data: discogs, error } = useDiscogs();
+  const leave = () =>
+    logOut().then(
+      (ended) => {
+        if (!ended)
+          Alert.alert(
+            "Logged out on this phone only",
+            "Home Assistant couldn’t be reached. To end the login there too, open your profile in Home Assistant, then Security, and delete VinylKrate’s refresh token.",
+          );
+      },
+      (err: unknown) => Alert.alert("Couldn’t log out", errorMessage(err)),
+    );
   const confirm = () =>
     Alert.alert("Log out?", "Your collection stays on your server.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Log out", onPress: () => void logOut() },
+      { text: "Log out", onPress: () => void leave() },
     ]);
   return (
     <Screen title="Settings">

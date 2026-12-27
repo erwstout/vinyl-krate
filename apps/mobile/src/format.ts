@@ -21,7 +21,7 @@ export const formatPrice = (cents: number | null): string => (cents === null ? "
 export function parsePrice(text: string): number | null | undefined {
   const plain = text.replace(/\s/g, "");
   if (plain === "") return null;
-  const match = /^(\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,](\d{1,2}))?$/.exec(plain);
+  const match = /^(\d+|[1-9]\d{0,2}(?:[.,]\d{3})+)(?:[.,](\d{1,2}))?$/.exec(plain);
   if (!match) return undefined;
   return Number(match[1]!.replace(/[.,]/g, "")) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
 }

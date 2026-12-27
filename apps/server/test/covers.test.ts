@@ -1,7 +1,7 @@
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { encode } from "jpeg-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { coverColor } from "../src/coverColor.ts";
 import { CoverFinder, CoverStore } from "../src/covers.ts";
 import { releases } from "../src/db/schema.ts";
@@ -16,6 +16,8 @@ function picture(r: number, g: number, b: number, size = 60) {
 }
 const jpeg = (bytes: Uint8Array) => new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg" } });
 
+const ALBUM = "aaaaaaaa-0000-4000-8000-000000000000";
+const PRESSING = "cccccccc-0000-4000-8000-000000000000";
 const release = { title: "Night Ferry", artist: "Marla Quist", genres: [], tracks: [], details: [], barcodes: [] };
 
 async function finder(answers: Parameters<typeof fakeFetch>[0], row: Partial<typeof releases.$inferInsert> = {}) {
@@ -32,9 +34,9 @@ describe("finding a cover", () => {
   it("follows the Discogs album to the Cover Art Archive and keeps both sizes", async () => {
     const { find, saved, store, database } = await finder({
       "discogs.com/release/900": { relations: [] },
-      "discogs.com/master/70": { relations: [{ release_group: { id: "g1" } }] },
-      "/release-group/g1/front-1200": jpeg(picture(20, 60, 160, 90)),
-      "/release-group/g1/front-500": jpeg(picture(20, 60, 160)),
+      "discogs.com/master/70": { relations: [{ release_group: { id: ALBUM } }] },
+      [`/release-group/${ALBUM}/front-1200`]: jpeg(picture(20, 60, 160, 90)),
+      [`/release-group/${ALBUM}/front-500`]: jpeg(picture(20, 60, 160)),
     });
     await find.run();
     const row = await saved();
@@ -52,8 +54,8 @@ describe("finding a cover", () => {
 
   it("only takes an album by name when artist and title are the same", async () => {
     const answers = (artist: string) => ({
-      "/ws/2/release-group": { "release-groups": [{ id: "g2", title: "Night ferry", "artist-credit": [{ name: artist }] }] },
-      "/release-group/g2/": jpeg(picture(200, 30, 30)),
+      "/ws/2/release-group": { "release-groups": [{ id: ALBUM, title: "Night ferry", "artist-credit": [{ name: artist }] }] },
+      [`/release-group/${ALBUM}/`]: jpeg(picture(200, 30, 30)),
     });
     const same = await finder(answers("marla quist"), { source: "manual", sourceId: null });
     await same.find.run();
@@ -77,18 +79,86 @@ describe("finding a cover", () => {
   });
 
   it("doesn't store something that isn't a JPEG", async () => {
-    const { find, saved, dir } = await finder({ "/front-": new Response("<html>") }, { source: "musicbrainz", sourceId: "r1", albumId: null });
+    const { find, saved, dir } = await finder({ "/front-": new Response("<html>") }, { source: "musicbrainz", sourceId: PRESSING, albumId: null });
     await find.run();
     expect((await saved()).cover).toBeNull();
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  it("clears out files no record uses", async () => {
-    const { store, dir } = await finder({});
-    const kept = await store.save(picture(1, 2, 3));
+  it("doesn't guess between two albums with one name, but passes over a single", async () => {
+    const named = (types: string[]) => ({
+      "/ws/2/release-group": {
+        "release-groups": types.map((type, i) => ({
+          id: i === 0 ? ALBUM : PRESSING,
+          title: "Night Ferry",
+          "primary-type": type,
+          "artist-credit": [{ name: "Marla Quist" }],
+        })),
+      },
+      [`/release-group/${ALBUM}/`]: jpeg(picture(200, 30, 30)),
+    });
+    for (const [types, found] of [
+      [["Album", "Single"], true],
+      [["Album", "Album"], false],
+    ] as const) {
+      const { find, saved } = await finder(named([...types]), { source: "manual", sourceId: null });
+      await find.run();
+      expect((await saved()).cover !== null).toBe(found);
+    }
+  });
+
+  it("goes on to the album when the pressing's cover was taken down or fails", async () => {
+    for (const status of [403, 500]) {
+      const { find, saved } = await finder(
+        { [`/release/${PRESSING}/`]: new Response("", { status }), [`/release-group/${ALBUM}/`]: jpeg(picture(1, 2, 200)) },
+        { source: "musicbrainz", sourceId: PRESSING, albumId: ALBUM },
+      );
+      await find.run();
+      expect((await saved()).cover, String(status)).not.toBeNull();
+    }
+    // Taken down is an answer. A failure isn't.
+    for (const [status, settled] of [
+      [403, true],
+      [500, false],
+    ] as const) {
+      const { find, saved } = await finder({ "/front-": new Response("", { status }) }, { source: "musicbrainz", sourceId: PRESSING, albumId: ALBUM });
+      await find.run();
+      expect((await saved()).coverCheckedAt !== null, String(status)).toBe(settled);
+    }
+  });
+
+  it("stops reading a picture that never ends", async () => {
+    let sent = 0;
+    const chunk = new Uint8Array(1024 * 1024).fill(0xff);
+    const endless = () => new Response(new ReadableStream({ pull: (stream) => (++sent > 500 ? stream.close() : stream.enqueue(chunk)) }));
+    const database = await testDatabase();
+    await database.db.insert(releases).values({ ...release, source: "musicbrainz", sourceId: PRESSING });
+    const fetch = (async () => endless()) as typeof globalThis.fetch;
+    const store = new CoverStore(temporaryFolder());
+    await new CoverFinder({ db: database.db, store, fetch, musicBrainz: new MusicBrainz({ fetch, minIntervalMs: 0 }) }).run();
+    expect(sent).toBeLessThan(40);
+    expect((await database.db.select().from(releases).get())?.cover).toBeNull();
+  });
+
+  it("never downloads or keeps a picture from Discogs", async () => {
+    const { find, calls } = await finder({
+      "discogs.com/release/900": { relations: [] },
+      "discogs.com/master/70": { relations: [{ release_group: { id: ALBUM } }] },
+      [`/release-group/${ALBUM}/`]: jpeg(picture(20, 60, 160)),
+    });
+    await find.run();
+    expect(new Set(calls.map(({ url }) => url.host))).toEqual(new Set(["musicbrainz.org", "coverartarchive.org"]));
+  });
+
+  it("clears out files no record uses when it starts", async () => {
+    const { find, store, dir, database } = await finder({}, { coverCheckedAt: "2026-01-01T00:00:00Z" });
+    const [cover, thumb] = [await store.save(picture(1, 2, 3)), await store.save(picture(3, 2, 1))];
+    await database.db.update(releases).set({ cover, thumb });
+    await store.save(picture(9, 9, 9));
     writeFileSync(join(dir, "left-over.tmp"), "x");
-    await store.keepOnly(new Set([kept]));
-    expect(readdirSync(dir)).toEqual([kept]);
+    find.start();
+    await vi.waitFor(() => expect(readdirSync(dir).sort()).toEqual([cover, thumb].sort()));
+    find.stop();
   });
 });
 

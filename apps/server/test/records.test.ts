@@ -57,6 +57,14 @@ describe("adding a record", () => {
     ]);
   });
 
+  it("takes what was corrected before sending it again", async () => {
+    const { send, records } = await collection();
+    const copy = newCopy({ paidCents: 100 });
+    await send("POST", "/records", { release: discogs, copy });
+    await send("POST", "/records", { release: discogs, copy: { ...copy, paidCents: 2500, crate: "Office" } });
+    expect((await records()).map((r) => r.copies)).toEqual([[{ ...copy, paidCents: 2500, crate: "Office", addedAt: expect.any(String) }]]);
+  });
+
   it("works with MusicBrainz too", async () => {
     const { send, records } = await collection();
     await send("POST", "/records", { release: { source: "musicbrainz", sourceId: musicBrainzRelease.id }, copy: newCopy() });
@@ -68,6 +76,8 @@ describe("adding a record", () => {
     const statuses = [];
     for (const [release, copy] of [
       [{ ...discogs, sourceId: "404" }, newCopy()],
+      [{ ...discogs, sourceId: ".." }, newCopy()],
+      [{ source: "musicbrainz", sourceId: "900" }, newCopy()],
       [discogs, newCopy({ paidCents: -1 })],
       [discogs, newCopy({ boughtOn: "2026-02-30" })],
       [discogs, { ...newCopy(), id: "1" }],
@@ -77,7 +87,7 @@ describe("adding a record", () => {
       statuses.push(res.status);
       expect(await res.json()).toEqual({ error: expect.any(String) });
     }
-    expect(statuses).toEqual([404, 400, 400, 400, 400]);
+    expect(statuses).toEqual([404, 400, 400, 400, 400, 400, 400]);
     expect(await records()).toEqual([]);
   });
 });
@@ -111,6 +121,15 @@ describe("other routes", () => {
   it("never hands out the token", async () => {
     const { get } = await collection();
     expect(await get("/settings/discogs")).toEqual({ username: "erin" });
+  });
+
+  it("only puts real IDs in a source's address", async () => {
+    const { send, calls } = await collection();
+    calls.length = 0;
+    for (const path of ["discogs/%2E%2E", "discogs/..%2Fusers", "musicbrainz/70", "manual/70"]) {
+      expect((await send("GET", `/lookups/${path}/pressings`)).status, path).toBeGreaterThanOrEqual(400);
+    }
+    expect(calls).toEqual([]);
   });
 
   it("asks for a real search or barcode", async () => {

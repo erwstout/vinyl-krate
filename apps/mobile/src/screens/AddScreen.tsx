@@ -110,12 +110,12 @@ function useScan() {
     const mine = round.current;
     setScan({ state: "looking", barcode });
     try {
-      const { albums, discogsProblem } = await queries.fetchQuery(lookupOptions(api, { barcode }));
+      const { albums, problem } = await queries.fetchQuery(lookupOptions(api, { barcode }));
       if (mine !== round.current) return;
       const [album, another] = albums;
       if (!album) {
         const nothing = `Nothing has the barcode ${barcode}. Many records are listed without theirs, so try a search.`;
-        return setScan({ state: "failed", problem: discogsProblem ? `${nothing} ${discogsProblem}` : nothing, nothingFound: true });
+        return setScan({ state: "failed", problem: problem ? `${nothing} ${problem}` : nothing, nothingFound: true });
       }
       // A barcode can be on two albums. Never pick one silently.
       if (another) return router.push({ pathname: "/search", params: { barcode } });

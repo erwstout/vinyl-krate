@@ -31,10 +31,10 @@ export function ByHandScreen() {
   return (
     <Screen title="Add by hand" footer={<Button label="Next" onPress={next} />}>
       <Text tone="muted">For a record that no search finds.</Text>
-      <TextField label="Artist" autoCapitalize="words" {...field("artist")} />
-      <TextField label="Title" autoCapitalize="words" {...field("title")} />
-      <TextField label="Label" autoCapitalize="words" {...field("label")} />
-      <TextField label="Catalog number" autoCapitalize="characters" autoCorrect={false} {...field("catalogNumber")} />
+      <TextField label="Artist" autoCapitalize="words" maxLength={300} {...field("artist")} />
+      <TextField label="Title" autoCapitalize="words" maxLength={300} {...field("title")} />
+      <TextField label="Label" autoCapitalize="words" maxLength={200} {...field("label")} />
+      <TextField label="Catalog number" autoCapitalize="characters" autoCorrect={false} maxLength={100} {...field("catalogNumber")} />
       <TextField label="Year" inputMode="numeric" maxLength={4} {...field("year")} />
     </Screen>
   );

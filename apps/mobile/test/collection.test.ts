@@ -61,6 +61,10 @@ describe("sorting and filtering", () => {
   it("puts pressings of an album together", () => {
     const same = { title: "Night Ferry", artist: "Marla Quist" };
     expect(byAlbum([record(1, same), record(2), record(3, same)]).map(ids)).toEqual([[1, 3], [2]]);
+    // Two albums with one name, and one typed by hand.
+    const blue = record(1, { ...same, albumId: "100" });
+    const green = record(2, { ...same, albumId: "200" });
+    expect(byAlbum([record(3, { ...same, source: "manual" }), blue, green]).map(ids)).toEqual([[3, 1], [2]]);
   });
 });
 
@@ -72,6 +76,7 @@ describe("prices", () => {
     ["38,50", 3850],
     ["1,234.50", 123450],
     ["1.234", 123400],
+    ["0.125", undefined],
     ["$38", undefined],
     ["3.8.1", undefined],
   ])("reads %j as %j", (text, cents) => expect(parsePrice(text)).toBe(cents));

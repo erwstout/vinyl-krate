@@ -25,6 +25,8 @@ export async function fakeHomeAssistant() {
     /** Requests Home Assistant got, as "METHOD /path". */
     requests: [] as string[],
     commands: [] as string[],
+    /** What the session is called in its answer. */
+    sessionField: "session",
     sessions: new Set<string>(),
     refreshTokens: new Set<string>(),
     accessTokens: new Set<string>(),
@@ -82,7 +84,7 @@ export async function fakeHomeAssistant() {
     }
     const session = randomUUID();
     state.sessions.add(session);
-    return { result: { session } };
+    return { result: { [state.sessionField]: session } };
   };
   const connect = (socket: WebSocket) => {
     socket.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.3" }));

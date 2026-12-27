@@ -9,7 +9,7 @@ import { pinoLogger } from "hono-pino";
 import { type Env, identifyCaller } from "./caller.ts";
 import type { Database } from "./db/client.ts";
 import type { CoverStore } from "./covers.ts";
-import { AppError, withoutQueryValues } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
 import { collectionRoutes, lookupRoutes } from "./routes.ts";
@@ -79,10 +79,10 @@ export type ApiRoutes = ReturnType<typeof createApi>;
 export function createApp(options: AppOptions) {
   const app = new Hono<Env>();
   app.onError((err, c) => {
-    if (err instanceof AppError) return c.json(err.body(), err.status, err.headers);
+    if (err instanceof AppError) return c.json(err.body(), err.status);
     // Hono's own, such as a body that isn't JSON.
     if ("getResponse" in err) return c.json({ error: err.message } satisfies ApiErrorBody, err.getResponse().status as 400);
-    log.error({ err: withoutQueryValues(err) }, `${c.req.method} ${c.req.path} failed`);
+    log.error({ err }, `${c.req.method} ${c.req.path} failed`);
     return c.json({ error: "Something went wrong on the server" } satisfies ApiErrorBody, 500);
   });
   // One line per API call, at debug (errors at error). Method and path only:

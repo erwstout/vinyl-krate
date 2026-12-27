@@ -9,10 +9,12 @@ import wordmark from "../../assets/wordmark-on-dark.png";
 import { parseAddress } from "../homeAssistant/address.ts";
 import { startLogin } from "../homeAssistant/login.ts";
 import { phone } from "../phone.ts";
+import { useSession } from "../Session.tsx";
 
 export function LoginScreen() {
-  const [address, setAddress] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const { refusedAt } = useSession();
+  const [address, setAddress] = useState(refusedAt ?? "");
+  const [error, setError] = useState(refusedAt && "Home Assistant no longer accepts this login. Log in again.");
   const [busy, setBusy] = useState(false);
 
   const logIn = async () => {

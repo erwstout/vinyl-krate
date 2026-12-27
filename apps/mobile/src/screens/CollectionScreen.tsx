@@ -19,7 +19,8 @@ type Layout = keyof typeof layouts;
 
 export function CollectionScreen() {
   const router = useRouter();
-  const { data: records, error, refetch, isRefetching } = useRecords();
+  const { data: records, error, refetch } = useRecords();
+  const [refreshing, setRefreshing] = useState(false);
   const [layout, setLayout] = useState<Layout>("wall");
   const [sort, setSort] = useState<Sort>("newest");
   const [filters, setFilters] = useState<Filters>(noFilters);
@@ -27,9 +28,23 @@ export function CollectionScreen() {
   const shown = useMemo(() => sortRecords(filterRecords(records ?? [], filters), sort), [records, filters, sort]);
   const filtered = Object.values(filters).flat().length;
 
-  if (!records) return <Waiting error={error} onRetry={refetch} />;
+  // Settings stay in reach: the address may have changed.
+  if (!records) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.header}>
+          <TopBar />
+        </View>
+        <Waiting error={error} onRetry={refetch} />
+      </SafeAreaView>
+    );
+  }
   if (records.length === 0) return <EmptyCollection />;
-  const refresh = <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={color.accent} colors={[color.accent]} />;
+  const pull = () => {
+    setRefreshing(true);
+    void refetch().finally(() => setRefreshing(false));
+  };
+  const refresh = <RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={color.accent} colors={[color.accent]} />;
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
@@ -91,8 +106,10 @@ function TopBar({ onSearch }: { onSearch?: () => void }) {
 
 const GAP = 2;
 
+type Refresh = React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
+
 /** Covers edge to edge, three in a row. The first one is shown large, with two beside it. */
-function Wall({ records, refresh }: { records: CollectionRecord[]; refresh: React.ReactElement<React.ComponentProps<typeof RefreshControl>> }) {
+function Wall({ records, refresh }: { records: CollectionRecord[]; refresh: Refresh }) {
   const { width } = useWindowDimensions();
   const tile = (width - 2 * GAP) / 3;
   const large = 2 * tile + GAP;
@@ -133,15 +150,7 @@ function Tile({ record, size }: { record: CollectionRecord; size: number }) {
 
 const ROW_HEIGHT = 78;
 
-function List({
-  records,
-  sort,
-  refresh,
-}: {
-  records: CollectionRecord[];
-  sort: Sort;
-  refresh: React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
-}) {
+function List({ records, sort, refresh }: { records: CollectionRecord[]; sort: Sort; refresh: Refresh }) {
   const open = useOpenRecord();
   const list = useRef<FlatList<CollectionRecord>>(null);
   const letters = sort === "artist" || sort === "title" ? records.map((record) => letterOf(record, sort)) : null;

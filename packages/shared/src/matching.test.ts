@@ -93,6 +93,11 @@ describe("do I own this?", () => {
     expect(ids(findOwned(records, album({ source: "musicbrainz", albumId: "x" })).others)).toEqual([1]);
   });
 
+  it("tells albums with one name apart by their IDs", () => {
+    const records = [record(1, { albumId: "8" }), record(2, { albumId: null })];
+    expect(findOwned(records, album({}))).toEqual({ exact: [], others: [records[1]] });
+  });
+
   it("doesn't mix up sources that use the same number, or albums without an ID", () => {
     const records = [record(1, { source: "musicbrainz", sourceId: "900", albumId: "7", title: "Other" }), record(2, { title: "Third" })];
     expect(findOwned(records, album({}))).toEqual({ exact: [], others: [] });

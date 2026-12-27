@@ -26,7 +26,7 @@ export async function done(answer: Promise<Answer>): Promise<Answer> {
 
 /** The same, for an answer with JSON. It is checked: the server can be another version than the app. */
 export async function read<T extends z.ZodType>(answer: Promise<Answer>, schema: T): Promise<z.output<T>> {
-  const parsed = schema.safeParse(await (await done(answer)).json());
+  const parsed = schema.safeParse(await (await done(answer)).json().catch(() => undefined));
   if (!parsed.success) throw new Error("The app and VinylKrate's server don't understand each other. Update both to the newest version.");
   return parsed.data;
 }

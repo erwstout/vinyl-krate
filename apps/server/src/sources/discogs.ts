@@ -1,5 +1,5 @@
 import { type AlbumPressing, barcodeDigits, barcodeForms, type Pressing, z } from "@vinylkrate/shared";
-import { commaList, list, opt, SourceClient, SourceError, type SourceOptions, yearOf } from "./client.ts";
+import { commaList, items, list, opt, SourceClient, SourceError, type SourceOptions, yearOf } from "./client.ts";
 import type { Release } from "./types.ts";
 
 const API = "https://api.discogs.com";
@@ -21,10 +21,10 @@ const searchHit = z.object({
   thumb: opt(z.string()),
   cover_image: opt(z.string()),
 });
-const searchAnswer = z.object({ results: list(searchHit) });
+const searchAnswer = z.object({ results: items(searchHit) });
 
 const versionsAnswer = z.object({
-  versions: list(
+  versions: items(
     z.object({
       id: z.number(),
       title: z.string(),
@@ -83,31 +83,30 @@ export class Discogs {
 
   /** Whose token this is. Throws when Discogs doesn't accept it. */
   async username(): Promise<string> {
-    const answer = z.object({ username: z.string() }).safeParse(await this.get("/oauth/identity"));
-    if (!answer.success) throw new SourceError("Discogs didn't say whose token this is");
-    return answer.data.username;
+    const answer = await this.get(z.object({ username: z.string() }), "/oauth/identity");
+    if (!answer) throw new SourceError("Discogs didn't say whose token this is");
+    return answer.username;
   }
 
-  async searchText(text: string): Promise<Pressing[]> {
+  async searchText(text: string, signal?: AbortSignal): Promise<Pressing[]> {
     // The general search mixes everything, so ask for the number by itself too: those come first.
     const searches: Record<string, string>[] = looksLikeNumber(text) ? [{ catno: text }, { q: text }] : [{ q: text }];
-    const found = await Promise.all(searches.map((search) => this.search(search)));
+    const found = await Promise.all(searches.map((search) => this.search(search, signal)));
     return [...new Map(found.flat().map((p) => [p.sourceId, p])).values()];
   }
 
-  async searchBarcode(barcode: string): Promise<Pressing[]> {
+  async searchBarcode(barcode: string, signal?: AbortSignal): Promise<Pressing[]> {
     for (const form of barcodeForms(barcode)) {
-      const found = await this.search({ barcode: form });
+      const found = await this.search({ barcode: form }, signal);
       if (found.length > 0) return found;
     }
     return [];
   }
 
   /** Every vinyl pressing of an album, up to 100. */
-  async pressings(album: string): Promise<AlbumPressing[]> {
-    const answer = versionsAnswer.safeParse(await this.get(`/masters/${encodeURIComponent(album)}/versions`, { format: "Vinyl", per_page: "100" }));
-    if (!answer.success) return [];
-    return answer.data.versions.map((v) => ({
+  async pressings(album: string, signal?: AbortSignal): Promise<AlbumPressing[]> {
+    const answer = await this.get(versionsAnswer, `/masters/${encodeURIComponent(album)}/versions`, { format: "Vinyl", per_page: "100" }, signal);
+    return (answer?.versions ?? []).map((v) => ({
       source: "discogs",
       sourceId: String(v.id),
       albumId: album,
@@ -123,8 +122,8 @@ export class Discogs {
     }));
   }
 
-  async release(id: string): Promise<Release | null> {
-    const r = await this.fetchRelease(id);
+  async release(id: string, signal?: AbortSignal): Promise<Release | null> {
+    const r = await this.fetchRelease(id, signal);
     if (!r) return null;
     return {
       source: "discogs",
@@ -151,23 +150,18 @@ export class Discogs {
   }
 
   /** The front cover's address at Discogs. Its terms don't let VinylKrate keep the picture. */
-  async cover(id: string): Promise<string | null> {
-    const images = (await this.fetchRelease(id))?.images ?? [];
+  async cover(id: string, signal?: AbortSignal): Promise<string | null> {
+    const images = (await this.fetchRelease(id, signal))?.images ?? [];
     return picture((images.find((i) => i.type === "primary") ?? images[0])?.uri);
   }
 
-  private async fetchRelease(id: string): Promise<ReleaseAnswer | null> {
-    const json = await this.get(`/releases/${encodeURIComponent(id)}`);
-    if (json === null) return null;
-    const answer = releaseAnswer.safeParse(json);
-    if (!answer.success) throw new SourceError("Discogs sent something VinylKrate can't read");
-    return answer.data;
+  private fetchRelease(id: string, signal?: AbortSignal): Promise<ReleaseAnswer | null> {
+    return this.get(releaseAnswer, `/releases/${encodeURIComponent(id)}`, {}, signal);
   }
 
-  private async search(params: Record<string, string>): Promise<Pressing[]> {
-    const answer = searchAnswer.safeParse(await this.get("/database/search", { ...params, type: "release", format: "Vinyl", per_page: "50" }));
-    if (!answer.success) return [];
-    return answer.data.results.map((hit) => {
+  private async search(params: Record<string, string>, signal?: AbortSignal): Promise<Pressing[]> {
+    const answer = await this.get(searchAnswer, "/database/search", { ...params, type: "release", format: "Vinyl", per_page: "50" }, signal);
+    return (answer?.results ?? []).map((hit) => {
       // "Artist - Title" is all a search says.
       const [artist, ...title] = hit.title.split(" - ");
       return {
@@ -188,11 +182,11 @@ export class Discogs {
     });
   }
 
-  private async get(path: string, params: Record<string, string> = {}): Promise<unknown> {
+  private async get<T extends z.ZodType>(schema: T, path: string, params: Record<string, string> = {}, signal?: AbortSignal): Promise<z.output<T> | null> {
     const url = new URL(path, API);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     try {
-      return await this.client.get(url);
+      return await this.client.get(url, schema, signal);
     } catch (err) {
       if (err instanceof SourceError && err.answered === 401) throw new SourceError("Discogs doesn't accept your token. Check it in Settings.", 401);
       throw err;

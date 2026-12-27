@@ -7,6 +7,14 @@ import { Discogs } from "./sources/discogs.ts";
 import { MusicBrainz } from "./sources/musicbrainz.ts";
 import type { Release } from "./sources/types.ts";
 
+/** Less than the phone waits (15 seconds), so it hears what went wrong. */
+const DEADLINE_MS = 12_000;
+/** Discogs' part of that, so there is time left to ask MusicBrainz. */
+const DISCOGS_DEADLINE_MS = 7_000;
+
+/** Ends when the phone is about to stop waiting for its answer. */
+export const lookupDeadline = (): AbortSignal => AbortSignal.timeout(DEADLINE_MS);
+
 const NO_TOKEN = "Add your Discogs token in Settings to search Discogs too.";
 
 /** Looks records up: on Discogs first, on MusicBrainz when Discogs can't help. */
@@ -23,28 +31,28 @@ export class Lookups {
     this.musicBrainz = new MusicBrainz(options);
   }
 
-  searchText(text: string): Promise<LookupResult> {
-    return this.search((source) => source.searchText(text));
+  searchText(text: string, signal: AbortSignal = lookupDeadline()): Promise<LookupResult> {
+    return this.search((source, until) => source.searchText(text, until), signal);
   }
 
-  searchBarcode(barcode: string): Promise<LookupResult> {
-    return this.search((source) => source.searchBarcode(barcode));
+  searchBarcode(barcode: string, signal: AbortSignal = lookupDeadline()): Promise<LookupResult> {
+    return this.search((source, until) => source.searchBarcode(barcode, until), signal);
   }
 
   /** Every vinyl pressing of an album. */
-  async pressings(source: LookupSource, albumId: string): Promise<AlbumPressing[]> {
-    return (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).pressings(albumId);
+  async pressings(source: LookupSource, albumId: string, signal: AbortSignal = lookupDeadline()): Promise<AlbumPressing[]> {
+    return (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).pressings(albumId, signal);
   }
 
-  async release(source: LookupSource, id: string): Promise<Release> {
-    const release = await (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).release(id);
+  async release(source: LookupSource, id: string, signal: AbortSignal = lookupDeadline()): Promise<Release> {
+    const release = await (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).release(id, signal);
     if (!release) throw new AppError("This pressing isn't there any more. Search for it again.", 404);
     return release;
   }
 
   /** The front cover's address at Discogs, or null without a token. */
-  async discogsCover(id: string): Promise<string | null> {
-    return (await this.discogs())?.cover(id) ?? null;
+  async discogsCover(id: string, signal: AbortSignal = lookupDeadline()): Promise<string | null> {
+    return (await this.discogs())?.cover(id, signal) ?? null;
   }
 
   async discogsStatus(): Promise<DiscogsStatus> {
@@ -68,23 +76,23 @@ export class Lookups {
     this.cached = null;
   }
 
-  private async search(find: (source: Discogs | MusicBrainz) => Promise<Pressing[]>): Promise<LookupResult> {
+  private async search(find: (source: Discogs | MusicBrainz, until: AbortSignal) => Promise<Pressing[]>, signal: AbortSignal): Promise<LookupResult> {
     const discogs = await this.discogs();
-    let discogsProblem = discogs ? null : NO_TOKEN;
+    let problem = discogs ? null : NO_TOKEN;
     if (discogs) {
       try {
-        const found = await find(discogs);
-        if (found.length > 0) return { source: "discogs", albums: toAlbums(found), discogsProblem };
+        const found = await find(discogs, AbortSignal.any([signal, AbortSignal.timeout(DISCOGS_DEADLINE_MS)]));
+        if (found.length > 0) return { source: "discogs", albums: toAlbums(found), problem };
       } catch (err) {
         if (!(err instanceof SourceError)) throw err;
-        discogsProblem = errorMessage(err);
+        problem = errorMessage(err);
       }
     }
     try {
-      return { source: "musicbrainz", albums: toAlbums(await find(this.musicBrainz)), discogsProblem };
+      return { source: "musicbrainz", albums: toAlbums(await find(this.musicBrainz, signal)), problem };
     } catch (err) {
       // Discogs did answer: it just had nothing.
-      if (discogs && !discogsProblem && err instanceof SourceError) return { source: "discogs", albums: [], discogsProblem };
+      if (discogs && !problem && err instanceof SourceError) return { source: "discogs", albums: [], problem: errorMessage(err) };
       throw err;
     }
   }

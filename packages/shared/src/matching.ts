@@ -22,6 +22,15 @@ export const sortName = (name: string): string => plainText(name).replace(/^(the
 /** The same for every pressing of an album, whichever source it came from. */
 export const albumKey = ({ artist, title }: { artist: string; title: string }): string => `${sortName(artist)}\n${plainText(title)}`;
 
+type AlbumOf = Pick<CollectionRecord | Album, "source" | "albumId" | "artist" | "title">;
+
+/**
+ * Whether two are the same album. A source's own IDs decide when both have
+ * one: a band can have several albums with one name. Else the names do.
+ */
+export const sameAlbum = (a: AlbumOf, b: AlbumOf): boolean =>
+  a.source === b.source && a.albumId !== null && b.albumId !== null ? a.albumId === b.albumId : albumKey(a) === albumKey(b);
+
 /** A catalog number without the spaces and dashes everyone writes differently. */
 const compact = (text: string) => plainText(text).replaceAll(" ", "");
 
@@ -50,12 +59,11 @@ export interface Ownership {
 
 /** What of a found album is in the collection. */
 export function findOwned(records: CollectionRecord[], album: Album): Ownership {
-  const key = albumKey(album);
   const exact: CollectionRecord[] = [];
   const others: CollectionRecord[] = [];
   for (const record of records) {
     if (album.pressings.some((p) => p.source === record.source && p.sourceId === record.sourceId)) exact.push(record);
-    else if ((album.albumId !== null && record.source === album.source && record.albumId === album.albumId) || albumKey(record) === key) others.push(record);
+    else if (sameAlbum(record, album)) others.push(record);
   }
   return { exact, others };
 }

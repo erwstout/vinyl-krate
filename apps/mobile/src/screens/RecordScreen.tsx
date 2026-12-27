@@ -1,14 +1,13 @@
-import { type Copy, type RecordPage, sortName } from "@vinylkrate/shared";
+import { type Copy, lookupSourceNames, type RecordPage, sortName } from "@vinylkrate/shared";
 import { Button, color, Icon, IconButton, radius, space, Text } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import type { ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { sortRecords } from "../collection.ts";
-import { Cover } from "../Cover.tsx";
+import { circleIn, Cover } from "../Cover.tsx";
 import { bySide, count, formatDate, formatPrice, known, playingTime } from "../format.ts";
 import { useDiscogsCover, useRecord, useRecords } from "../queries.ts";
-import { Waiting } from "../Screen.tsx";
+import { Section, Waiting } from "../Screen.tsx";
 
 export function RecordScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
@@ -59,7 +58,7 @@ function RecordDetails({ record }: { record: RecordPage }) {
 
 /** The record sticking out of its sleeve. */
 function Disc({ size, left }: { size: number; left: number }) {
-  const circle = (part: number, backgroundColor: string) => ({ width: size * part, height: size * part, borderRadius: size, backgroundColor });
+  const circle = circleIn(size);
   return (
     <View aria-hidden style={[styles.disc, styles.center, circle(1, "#08090C"), { left, top: size * 0.03 }]}>
       <View style={[styles.center, circle(0.86, "#111216")]}>
@@ -67,17 +66,6 @@ function Disc({ size, left }: { size: number; left: number }) {
           <View style={circle(0.03, "#08090C")} />
         </View>
       </View>
-    </View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <Text variant="heading" style={styles.sectionTitle}>
-        {title}
-      </Text>
-      {children}
     </View>
   );
 }
@@ -201,7 +189,7 @@ function MoreByArtist({ record }: { record: RecordPage }) {
 /** Discogs asks for this beside its data. */
 function Credits({ record, discogsCover }: { record: RecordPage; discogsCover: boolean }) {
   const { source, sourceUrl, cover } = record;
-  const sourceName = { discogs: "Discogs", musicbrainz: "MusicBrainz", manual: null }[source];
+  const sourceName = source === "manual" ? null : lookupSourceNames[source];
   const text = [
     sourceName && `Data provided by ${sourceName}.`,
     cover && "Cover from the Cover Art Archive.",
@@ -233,8 +221,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 44, lineHeight: 46, letterSpacing: -1.4 },
   artist: { fontSize: 17, lineHeight: 24 },
   soft: { color: "rgba(243,241,234,.74)" },
-  section: { gap: 10 },
-  sectionTitle: { fontSize: 22, lineHeight: 27 },
   card: { padding: 16, gap: 10, borderRadius: radius.card, backgroundColor: color.paper },
   cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.s },
   cardFacts: { flexDirection: "row", justifyContent: "space-between", gap: space.m },

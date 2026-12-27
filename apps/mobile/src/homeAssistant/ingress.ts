@@ -1,3 +1,4 @@
+import { z } from "@vinylkrate/shared";
 import { ConnectionError } from "./platform.ts";
 import { type Command, CommandError } from "./socket.ts";
 
@@ -19,6 +20,10 @@ export const APP_NAMES = [
   "local_vinylkrate", // copied into Home Assistant's own apps folder
 ];
 
+const infoSchema = z.object({ state: z.string(), ingress_url: z.string().startsWith("/").nullish() });
+const sessionSchema = z.object({ session: z.string().regex(/^[\w-]+$/) });
+const panelsSchema = z.record(z.string(), z.unknown());
+
 const isOurs = (name: string) => name.endsWith("_vinylkrate");
 
 /**
@@ -29,11 +34,11 @@ const isOurs = (name: string) => name.endsWith("_vinylkrate");
 export async function openIngress(command: Command): Promise<Ingress> {
   for (const slug of await candidates(command)) {
     try {
-      const info = await command<{ state: string; ingress_url: string | null }>({ type: "supervisor/ingress/info", slug });
+      const info = await command({ type: "supervisor/ingress/info", slug }, infoSchema);
       if (info.state !== "started" || !info.ingress_url) {
         throw new ConnectionError("stopped", "VinylKrate isn't running. Start it in Home Assistant under Settings, Apps.");
       }
-      const { session } = await command<{ session: string }>({ type: "supervisor/ingress/session", slug });
+      const { session } = await command({ type: "supervisor/ingress/session", slug }, sessionSchema);
       return { path: info.ingress_url, session };
     } catch (err) {
       if (!(err instanceof CommandError)) throw err;
@@ -48,6 +53,6 @@ export async function openIngress(command: Command): Promise<Ingress> {
 
 /** The sidebar knows the exact name, but only lists the app if "Show in sidebar" is on. */
 async function candidates(command: Command): Promise<string[]> {
-  const panels = await command<Record<string, unknown>>({ type: "get_panels" });
+  const panels = await command({ type: "get_panels" }, panelsSchema);
   return [...new Set([...Object.keys(panels).filter(isOurs), ...APP_NAMES])];
 }

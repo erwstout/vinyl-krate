@@ -52,7 +52,7 @@ describe("searching", () => {
       },
     });
     const result = await lookups.searchText("night ferry");
-    expect(result).toMatchObject({ source: "discogs", discogsProblem: null });
+    expect(result).toMatchObject({ source: "discogs", problem: null });
     expect(result.albums.map((a) => [a.artist, a.title, a.albumId, a.pressings.map((p) => p.sourceId)])).toEqual([
       ["Marla Quist", "Night Ferry - Live", "70", ["900", "902"]],
       ["Bay", "Other", null, ["901"]],
@@ -96,16 +96,35 @@ describe("searching", () => {
     ["Discogs is down", { "api.discogs.com/database": new Error("no route") }, true, "Discogs didn't answer"],
     ["the token was withdrawn", { "/database/search": new Response("", { status: 401 }) }, true, "Discogs doesn't accept your token. Check it in Settings."],
     ["Discogs is busy", { "/database/search": new Response("", { status: 429 }) }, true, "Discogs is too busy right now. Try again in a minute."],
-  ])("uses MusicBrainz when %s", async (_why, answers, token, discogsProblem) => {
+  ])("uses MusicBrainz when %s", async (_why, answers, token, problem) => {
     const { lookups } = await lookupsWith({ ...answers, "musicbrainz.org/ws/2/release": { releases: [musicBrainzRelease] } }, token);
-    expect(await lookups.searchText("glasshouse")).toMatchObject({ source: "musicbrainz", discogsProblem, albums: [{ title: "Glasshouse" }] });
+    expect(await lookups.searchText("glasshouse")).toMatchObject({ source: "musicbrainz", problem, albums: [{ title: "Glasshouse" }] });
   });
 
-  it("says so when both are down, but not when Discogs simply had nothing", async () => {
+  it("says so when both are down, or when only half of the search worked", async () => {
     const down = { "musicbrainz.org": new Error("no route") };
     await expect((await lookupsWith(down, false)).lookups.searchText("x y")).rejects.toMatchObject({ status: 502, message: "MusicBrainz didn't answer" });
     const { lookups } = await lookupsWith({ ...down, "/database/search": { results: [] } });
-    expect(await lookups.searchText("x y")).toEqual({ source: "discogs", albums: [], discogsProblem: null });
+    expect(await lookups.searchText("x y")).toEqual({ source: "discogs", albums: [], problem: "MusicBrainz didn't answer" });
+  });
+});
+
+describe("a source that is slow or odd", () => {
+  it("stops waiting in time, and leaves the queue", async () => {
+    const { fetch, calls } = fakeFetch({ "/release": { releases: [musicBrainzRelease] } });
+    const mb = new MusicBrainz({ fetch, minIntervalMs: 100 });
+    const background = [mb.searchText("one"), mb.searchText("two")];
+    const waiting = mb.searchText("three", AbortSignal.timeout(5000));
+    await expect(mb.searchText("four", AbortSignal.timeout(20))).rejects.toThrow("too busy");
+    await Promise.all([...background, waiting]);
+    const asked = calls.map(({ url }) => /one|two|three|four/.exec(url.href)?.[0]);
+    // Whoever waits goes before the search for covers.
+    expect(asked).toEqual(["one", "three", "two"]);
+  });
+
+  it("doesn't take an answer it can't read for an empty one", async () => {
+    const { lookups } = await lookupsWith({ "/database/search": { message: "maintenance" }, "musicbrainz.org/ws/2/release": { releases: [] } });
+    expect(await lookups.searchText("glasshouse")).toMatchObject({ albums: [], problem: "Discogs sent something VinylKrate can't read" });
   });
 });
 

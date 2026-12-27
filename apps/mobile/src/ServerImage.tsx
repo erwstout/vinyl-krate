@@ -1,6 +1,6 @@
 import { errorMessage } from "@vinylkrate/shared";
 import { Image, type ImageStyle } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { StyleProp } from "react-native";
 import type { HomeAssistant, ImageRequest } from "./homeAssistant/HomeAssistant.ts";
 
@@ -21,26 +21,35 @@ interface ServerImageProps {
  */
 export function ServerImage({ home, path, alt, style, onLoad, onError }: ServerImageProps) {
   const [request, setRequest] = useState<ImageRequest | null>(null);
-  const retried = useRef(false);
+  /** The loading of one path. Answers that come after it was replaced are dropped. */
+  const attempt = useRef({ current: false, retried: false });
   const report = useRef(onError);
   report.current = onError;
 
+  const load = useCallback(
+    (failed?: ImageRequest) => {
+      const mine = attempt.current;
+      home.image(path, failed).then(
+        (next) => mine.current && setRequest(next),
+        (err: unknown) => mine.current && report.current?.(errorMessage(err)),
+      );
+    },
+    [home, path],
+  );
+
   useEffect(() => {
-    let current = true;
-    retried.current = false;
-    home.image(path).then(
-      (first) => current && setRequest(first),
-      (err: unknown) => current && report.current?.(errorMessage(err)),
-    );
+    const mine = { current: true, retried: false };
+    attempt.current = mine;
+    load();
     return () => {
-      current = false;
+      mine.current = false;
     };
-  }, [home, path]);
+  }, [load]);
 
   const retry = (reason: string) => {
-    if (retried.current || !request) return report.current?.(reason);
-    retried.current = true;
-    home.image(path, request).then(setRequest, (err: unknown) => report.current?.(errorMessage(err)));
+    if (attempt.current.retried || !request) return report.current?.(reason);
+    attempt.current.retried = true;
+    load(request);
   };
 
   return <Image source={request} alt={alt} style={style} onLoad={onLoad} onError={({ error }) => retry(error)} />;

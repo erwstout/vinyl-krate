@@ -1,4 +1,4 @@
-import { albumKey, type CollectionRecord, plainText, sortName } from "@vinylkrate/shared";
+import { type CollectionRecord, plainText, sameAlbum, sortName } from "@vinylkrate/shared";
 
 export const sorts = { newest: "Newest first", artist: "Artist", title: "Title", year: "Year" } as const;
 export type Sort = keyof typeof sorts;
@@ -60,14 +60,14 @@ export function letterOf(record: CollectionRecord, sort: "artist" | "title"): st
   return /\p{L}/u.test(first) ? first : "#";
 }
 
-/** Puts pressings of the same album together. Not with Map.groupBy: the phone's JavaScript engine may lack it. */
+/** Puts pressings of the same album together. */
 export function byAlbum(records: CollectionRecord[]): CollectionRecord[][] {
-  const albums = new Map<string, CollectionRecord[]>();
+  const albums: CollectionRecord[][] = [];
   for (const record of records) {
-    const key = albumKey(record);
-    const album = albums.get(key);
+    // With all of them: one typed by hand can have the name of two albums.
+    const album = albums.find((others) => others.every((other) => sameAlbum(other, record)));
     if (album) album.push(record);
-    else albums.set(key, [record]);
+    else albums.push([record]);
   }
-  return [...albums.values()];
+  return albums;
 }
