@@ -1,0 +1,4 @@
+configuration:
+  log_level:
+    name: Log level
+    description: How much VinylKrate writes to the Log tab. Debug adds every request.
