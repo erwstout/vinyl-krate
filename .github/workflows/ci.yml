@@ -120,6 +120,7 @@ jobs:
       # Signed with React Native's public debug key: for trying out, not for release.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vinylkrate-android
+          # The README points to the ones from main. A pull request can come from anyone.
+          name: ${{ github.event_name == 'pull_request' && 'vinylkrate-android-from-pull-request' || 'vinylkrate-android' }}
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

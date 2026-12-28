@@ -4,6 +4,9 @@ inputs:
   filter:
     description: Install one workspace package only, e.g. "vinylkrate" for the root's tools (release, commit checks).
     default: ""
+  cache:
+    description: Set to "" in jobs that can write to the repo or publish. Other jobs fill the shared cache, so those download everything themselves.
+    default: pnpm
 runs:
   using: composite
   steps:
@@ -11,7 +14,7 @@ runs:
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc
-        cache: pnpm
+        cache: ${{ inputs.cache }}
     - shell: bash
       env:
         FILTER: ${{ inputs.filter }}

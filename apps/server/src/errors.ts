@@ -2,7 +2,7 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { type ApiErrorBody, errorMessage as messageOf } from "@vinylkrate/shared";
 
 /** HTTP statuses a known error can answer with. */
-type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502;
+type ErrorStatus = 400 | 404 | 409 | 502;
 
 /**
  * An error the person should see: a broken rule, a missing record, a bad
@@ -11,13 +11,10 @@ type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502;
  */
 export class AppError extends Error {
   readonly status: ErrorStatus;
-  /** Extra response headers. */
-  readonly headers: Record<string, string>;
 
-  constructor(message: string, status: ErrorStatus, headers: Record<string, string> = {}) {
+  constructor(message: string, status: ErrorStatus) {
     super(message);
     this.status = status;
-    this.headers = headers;
   }
 
   /** The JSON answer. */

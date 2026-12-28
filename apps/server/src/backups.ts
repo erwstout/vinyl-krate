@@ -1,18 +1,27 @@
 import { chmodSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
-import { type BackupInfo, type BackupStatus, localIsoDate } from "@vinylkrate/shared";
-import { AppError, errorMessage } from "./errors.ts";
+import { localIsoDate } from "@vinylkrate/shared";
+import { errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { DAY } from "./time.ts";
 
-/** One file per day: a manual backup later the same day replaces it. */
+export interface BackupInfo {
+  name: string;
+  bytes: number;
+  /** ISO time the file was written. */
+  createdAt: string;
+}
+
+/** One file per day: one made later the same day replaces it. */
 const NAME = /^vinylkrate-\d{4}-\d{2}-\d{2}\.db$/;
 /** From before an upgrade, e.g. vinylkrate-before-0.13.0-db9.db. Kept apart, so nightly backups never push it out. */
 const UPGRADE_NAME = /^vinylkrate-before-[\w.-]+-db\d+\.db$/;
 /** A backup being written, or one a crash cut off. */
 const TEMP_NAME = /^vinylkrate-(\d{4}-\d{2}-\d{2}|before-[\w.-]+-db\d+)\.db\.tmp$/;
 const KEEP_UPGRADES = 3;
+/** At night, server time. */
+const BACKUP_HOUR = 3;
 
 /**
  * Nightly copies of the SQLite file in /data/backups, keeping the last 7,
@@ -25,23 +34,17 @@ const KEEP_UPGRADES = 3;
  */
 export class Backups {
   private timer: NodeJS.Timeout | null = null;
-  /** Sets the timer for the next night. Null until started. */
-  private schedule: (() => void) | null = null;
   private running: Promise<BackupInfo> | null = null;
 
-  /** The live database file, or null when there is none (in-memory tests). */
-  readonly dbFile: string | null;
+  /** The live database file. */
+  readonly dbFile: string;
   readonly dir: string;
   readonly keep: number;
 
-  constructor(dbFile: string | null, dir: string, keep = 7) {
+  constructor(dbFile: string, dir: string, keep = 7) {
     this.dbFile = dbFile;
     this.dir = dir;
     this.keep = keep;
-  }
-
-  status(): BackupStatus {
-    return { available: !!this.dbFile, backups: this.list(), keep: this.keep };
   }
 
   /** The daily backups, newest first. */
@@ -109,7 +112,6 @@ export class Backups {
 
   /** Copies the database to `name` in the backups folder, replacing that file. */
   private async copyTo(name: string): Promise<BackupInfo> {
-    if (!this.dbFile) throw new AppError("Backups need a database file", 409);
     // Owner-only: a backup holds API tokens.
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const file = join(this.dir, name);
@@ -133,39 +135,27 @@ export class Backups {
     return this.info(name);
   }
 
-  /**
-   * Runs a backup now if the newest is over a day old (or there is none),
-   * then every night at 3:00 server time. `nightly` runs after each night's
-   * backup is started; its errors are logged.
-   */
-  start(hour = 3, nightly?: () => Promise<unknown>): void {
-    if (!this.dbFile) return;
+  /** Runs a backup now if the newest is over a day old (or there is none), then every night at 3:00 server time. */
+  start(): void {
     const newest = this.list()[0];
     if (!newest || Date.now() - Date.parse(newest.createdAt) > DAY) this.safeRun();
-    this.schedule = () => {
-      const next = new Date();
-      next.setHours(hour, 0, 0, 0);
-      if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
-      this.timer = setTimeout(() => {
-        this.safeRun();
-        nightly?.().catch((err: unknown) => log.error(`Nightly cleanup failed: ${errorMessage(err)}`));
-        this.schedule?.();
-      }, next.getTime() - Date.now());
-      this.timer.unref();
-    };
-    this.schedule();
-  }
-
-  /** After the time zone changes: 3:00 is now another moment. Does nothing before start(). */
-  reschedule(): void {
-    if (this.timer) clearTimeout(this.timer);
-    this.schedule?.();
+    this.scheduleNext();
   }
 
   stop(): void {
-    this.schedule = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  private scheduleNext(): void {
+    const next = new Date();
+    next.setHours(BACKUP_HOUR, 0, 0, 0);
+    if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
+    this.timer = setTimeout(() => {
+      this.safeRun();
+      this.scheduleNext();
+    }, next.getTime() - Date.now());
+    this.timer.unref();
   }
 
   private safeRun() {

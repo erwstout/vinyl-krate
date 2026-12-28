@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # VinylKrate's server in one container. Data lives in /data. The phone app isn't in it.
 # Multi-arch: linux/amd64 and linux/arm64 (Raspberry Pi 4/5).
 

@@ -1,5 +1,5 @@
 import { connectionSchema, echoSchema } from "@vinylkrate/shared";
-import { type Api, json } from "./api.ts";
+import { type Api, done, read } from "./api.ts";
 import type { HomeAssistant } from "./homeAssistant/HomeAssistant.ts";
 
 export interface Check {
@@ -15,14 +15,14 @@ export const connectionChecks = (home: HomeAssistant, api: Api): Check[] => [
   {
     label: "Read from the server",
     run: async () => {
-      const { user, version } = connectionSchema.parse(await json(await api.connection.$get()));
+      const { user, version } = await read(api.connection.$get(), connectionSchema);
       return `Server ${version} knows you as ${user.name}`;
     },
   },
   {
     label: "Write to the server",
     run: async () => {
-      const { text } = echoSchema.parse(await json(await api.connection.echo.$post({ json: { text: SAMPLE } })));
+      const { text } = await read(api.connection.echo.$post({ json: { text: SAMPLE } }), echoSchema);
       if (text !== SAMPLE) throw new Error(`Sent “${SAMPLE}” but “${text}” arrived`);
       return "Arrived unchanged";
     },
@@ -31,7 +31,7 @@ export const connectionChecks = (home: HomeAssistant, api: Api): Check[] => [
     label: "Recover from an expired session",
     run: async () => {
       home.spoilSession();
-      await json(await api.connection.$get());
+      await done(api.connection.$get());
       return "Got a new one by itself";
     },
   },

@@ -1,5 +1,5 @@
 import { type Ingress, openIngress } from "./ingress.ts";
-import { type Login, logOut, refreshTokens, type Tokens } from "./login.ts";
+import { type Login, refreshTokens, type Tokens } from "./login.ts";
 import { ConnectionError, type Platform, send } from "./platform.ts";
 import { withSocket } from "./socket.ts";
 
@@ -7,14 +7,17 @@ import { withSocket } from "./socket.ts";
 export class HomeAssistant {
   readonly login: Login;
   private readonly platform: Platform;
+  private readonly onRefused: () => void;
   private tokens: Tokens | null = null;
   private ingress: Ingress | null = null;
   /** The session being asked for, shared by every request that needs one. */
   private opening: Promise<Ingress> | null = null;
 
-  constructor(platform: Platform, login: Login) {
+  /** `onRefused`: Home Assistant doesn't accept this login any more, so only a new one helps. */
+  constructor(platform: Platform, login: Login, onRefused: () => void = () => {}) {
     this.platform = platform;
     this.login = login;
+    this.onRefused = onRefused;
   }
 
   /** Like fetch, with a path on VinylKrate's server ("/api/health"). Renews an expired session once. */
@@ -47,16 +50,17 @@ export class HomeAssistant {
     if (this.ingress) this.ingress = { ...this.ingress, session: "expired" };
   }
 
-  logOut(): Promise<void> {
-    return logOut(this.platform, this.login);
-  }
-
   /** The current session, or a new one if there is none or the current one is `expired`. */
   private async open(expired?: Ingress): Promise<Ingress> {
     if (this.ingress && this.ingress !== expired) return this.ingress;
-    this.opening ??= this.openNew().finally(() => {
-      this.opening = null;
-    });
+    this.opening ??= this.openNew()
+      .catch((err: unknown) => {
+        if (err instanceof ConnectionError && err.problem === "login") this.onRefused();
+        throw err;
+      })
+      .finally(() => {
+        this.opening = null;
+      });
     return this.opening;
   }
 

@@ -12,7 +12,13 @@ export function TextField({ label, error, ...props }: TextFieldProps) {
   return (
     <View style={styles.field}>
       <Text variant="label">{label}</Text>
-      <TextInput aria-label={label} placeholderTextColor={color.textMuted} selectionColor={color.accent} {...props} style={styles.input} />
+      <TextInput
+        aria-label={label}
+        placeholderTextColor={color.textMuted}
+        selectionColor={color.accent}
+        {...props}
+        style={[styles.input, props.multiline && styles.multiline]}
+      />
       {error ? (
         <Text variant="small" tone="danger" role="alert">
           {error}
@@ -33,4 +39,5 @@ const styles = StyleSheet.create({
     fontFamily: font.body,
     fontSize: 16,
   },
+  multiline: { minHeight: 96, paddingVertical: 14, textAlignVertical: "top" },
 });

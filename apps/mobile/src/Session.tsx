@@ -1,49 +1,70 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { type Api, createApi } from "./api.ts";
 import { HomeAssistant } from "./homeAssistant/HomeAssistant.ts";
-import { finishLogin, savedLogin } from "./homeAssistant/login.ts";
+import { finishLogin, forgetLogin, type Login, revokeLogin, savedLogin } from "./homeAssistant/login.ts";
 import { phone } from "./phone.ts";
 
 interface Session {
   /** Undefined while the saved login is being read; null when nobody is logged in. */
   home: HomeAssistant | null | undefined;
-  /** For screens behind the login: throws without one. */
+  /** Null without a login. */
   api: Api | null;
   finishLogin: (answer: { code?: string; state?: string }) => Promise<void>;
-  logOut: () => Promise<void>;
+  /** False when Home Assistant couldn't be told, so the login still works there. */
+  logOut: () => Promise<boolean>;
+  /** Where the last login was that Home Assistant stopped accepting. Null: there is none. */
+  refusedAt: string | null;
 }
 
 const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [home, setHome] = useState<Session["home"]>();
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
   const queries = useQueryClient();
+
+  const connect = useCallback(
+    (login: Login): HomeAssistant => {
+      const connection = new HomeAssistant(phone, login, () => {
+        // Kept if it can't be removed: the next start finds out again.
+        forgetLogin(phone).catch(() => {});
+        setRefusedAt(login.address);
+        setHome((now) => (now === connection ? null : now));
+        queries.clear();
+      });
+      return connection;
+    },
+    [queries],
+  );
 
   useEffect(() => {
     savedLogin(phone).then(
-      (login) => setHome((now) => now ?? (login && new HomeAssistant(phone, login))),
+      (login) => setHome((now) => now ?? (login && connect(login))),
       // The saved login can't be read any more, e.g. after the phone's keys changed.
       () => setHome((now) => now ?? null),
     );
-  }, []);
+  }, [connect]);
 
   const session = useMemo<Session>(
     () => ({
       home,
       api: home ? createApi(home) : null,
+      refusedAt,
       finishLogin: async (answer) => {
         const login = await finishLogin(phone, answer);
         queries.clear();
-        setHome(new HomeAssistant(phone, login));
+        setRefusedAt(null);
+        setHome(connect(login));
       },
       logOut: async () => {
+        await forgetLogin(phone);
         setHome(null);
         queries.clear();
-        await home?.logOut();
+        return home ? revokeLogin(phone, home.login) : true;
       },
     }),
-    [home, queries],
+    [home, refusedAt, connect, queries],
   );
   return <SessionContext value={session}>{children}</SessionContext>;
 }
@@ -52,4 +73,11 @@ export function useSession(): Session {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useSession needs a SessionProvider");
   return session;
+}
+
+/** The connection to the server, for screens that only show when someone is logged in. */
+export function useConnection(): { home: HomeAssistant; api: Api } {
+  const { home, api } = useSession();
+  if (!home || !api) throw new Error("This screen needs a login");
+  return { home, api };
 }

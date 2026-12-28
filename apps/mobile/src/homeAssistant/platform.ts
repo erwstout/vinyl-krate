@@ -1,3 +1,5 @@
+import type { z } from "@vinylkrate/shared";
+
 /** What the connection code needs from the phone. Tests pass Node's versions. */
 export interface Platform {
   fetch: (url: string, init: RequestInit) => Promise<Response>;
@@ -11,6 +13,8 @@ export interface Platform {
   randomBytes: (count: number) => Uint8Array;
   /** SHA-256 of the text, in base64. */
   sha256: (text: string) => Promise<string>;
+  /** How long to wait for an answer. Only tests change it. */
+  timeoutMs?: number;
 }
 
 /** Why VinylKrate can't be reached, as far as the app can tell. The message says it in words. */
@@ -42,16 +46,44 @@ export class ConnectionError extends Error {
 
 const TIMEOUT_MS = 15_000;
 
-/** fetch that gives up after a while, says so in words, and leaves the phone's own cookies out. */
+/** fetch that gives up after a while, says so in words, and leaves the phone's own cookies out. For text, not files. */
 export async function send(platform: Platform, url: string, init: RequestInit = {}): Promise<Response> {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
-  try {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Timeout"));
+      abort.abort();
+    }, platform.timeoutMs ?? TIMEOUT_MS);
+  });
+  // Reads the body here too: the signal can drop halfway, and nothing else would end the wait.
+  const answer = async () => {
     // "omit": Android's cookie store would otherwise replace the Cookie header set here.
-    return await platform.fetch(url, { ...init, credentials: "omit", signal: abort.signal });
+    const res = await platform.fetch(url, { ...init, credentials: "omit", signal: abort.signal });
+    const body = await res.text();
+    return new Response(body || null, { status: res.status, headers: res.headers });
+  };
+  try {
+    return await Promise.race([answer(), timeout]);
   } catch {
     throw new ConnectionError("unreachable", "Home Assistant didn't answer. Check your connection and the address.");
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The text's JSON, or undefined when it isn't any. */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads what Home Assistant sent, or says that this app doesn't know it. */
+export function understood<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new ConnectionError("unexpected", "Home Assistant answered in a way VinylKrate doesn't know. Update both to the newest version.");
+  return parsed.data;
 }

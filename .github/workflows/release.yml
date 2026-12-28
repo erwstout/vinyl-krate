@@ -53,6 +53,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           filter: vinylkrate # only the root's tools: this job can write to the repo
+          cache: ""
       - id: next
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -191,6 +192,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           filter: vinylkrate # only the root's tools: this job can write to the repo
+          cache: ""
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io

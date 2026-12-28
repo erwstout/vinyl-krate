@@ -2,22 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@vinylkrate/shared";
 import { Button, color, radius, space, Text } from "@vinylkrate/ui";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import type { Api } from "../api.ts";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { connectionChecks } from "../checks.ts";
-import type { HomeAssistant } from "../homeAssistant/HomeAssistant.ts";
+import { Screen } from "../Screen.tsx";
 import { ServerImage } from "../ServerImage.tsx";
-import { useSession } from "../Session.tsx";
+import { useConnection } from "../Session.tsx";
 
 type Result = { state: "running" } | { state: "ok"; detail: string } | { state: "failed"; detail: string };
 
-/**
- * Shows whether everything the app needs gets through Home Assistant. The
- * collection takes this screen's place once there is one.
- */
-export function ConnectionScreen({ home, api }: { home: HomeAssistant; api: Api }) {
-  const { logOut } = useSession();
+/** Shows whether everything the app needs gets through Home Assistant. */
+export function ConnectionScreen() {
+  const { home, api } = useConnection();
   const checks = useMemo(() => connectionChecks(home, api), [home, api]);
   /** Counts up to run everything again. */
   const [round, setRound] = useState(1);
@@ -47,37 +42,34 @@ export function ConnectionScreen({ home, api }: { home: HomeAssistant; api: Api 
   const running = results.some(({ result }) => result.state === "running");
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.intro}>
-          <Text variant="title">{running ? "Checking the connection" : failed ? "Something didn’t get through" : "Connected"}</Text>
-          <Text tone="muted">{home.login.address}</Text>
-        </View>
-        <ServerImage
-          key={round}
-          home={home}
-          path="/api/connection/cover"
-          alt="Test cover"
-          style={styles.cover}
-          onLoad={() => setCover({ state: "ok", detail: "Loaded" })}
-          onError={(detail) => setCover({ state: "failed", detail })}
-        />
-        <View>
-          {results.map(({ label, result }) => (
-            <Row key={label} label={label} result={result} />
-          ))}
-        </View>
-        <Button
-          label="Check again"
-          busy={running}
-          onPress={() => {
-            setCover(RUNNING);
-            setRound((n) => n + 1);
-          }}
-        />
-        <Button label="Log out" variant="quiet" onPress={logOut} />
-      </ScrollView>
-    </SafeAreaView>
+    <Screen>
+      <View style={styles.intro}>
+        <Text variant="title">{running ? "Checking the connection" : failed ? "Something didn’t get through" : "Connected"}</Text>
+        <Text tone="muted">{home.login.address}</Text>
+      </View>
+      <ServerImage
+        key={round}
+        home={home}
+        path="/api/connection/cover"
+        alt="Test cover"
+        style={styles.cover}
+        onLoad={() => setCover({ state: "ok", detail: "Loaded" })}
+        onError={(detail) => setCover({ state: "failed", detail })}
+      />
+      <View>
+        {results.map(({ label, result }) => (
+          <Row key={label} label={label} result={result} />
+        ))}
+      </View>
+      <Button
+        label="Check again"
+        busy={running}
+        onPress={() => {
+          setCover(RUNNING);
+          setRound((n) => n + 1);
+        }}
+      />
+    </Screen>
   );
 }
 
@@ -106,8 +98,6 @@ function Row({ label, result }: { label: string; result: Result }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { gap: space.l, padding: space.l },
   intro: { gap: space.xs },
   cover: { width: 160, height: 160, borderRadius: radius.field, backgroundColor: color.surface },
   row: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 60, borderBottomWidth: 1, borderBottomColor: color.line },

@@ -45,6 +45,8 @@ describe("who may call", () => {
   it("needs no Home Assistant when it isn't running there", async () => {
     const app = await testApp({ homeAssistant: false });
     expect(await (await app.request("/api/connection")).json()).toMatchObject({ user: { id: "local" } });
+    // A web page that points its own name at this machine.
+    expect((await app.request("http://evil.example:8099/api/connection")).status).toBe(403);
   });
 
   it("answers health checks from anyone", async () => {

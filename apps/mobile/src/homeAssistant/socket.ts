@@ -1,4 +1,5 @@
-import { ConnectionError, type Platform } from "./platform.ts";
+import { z } from "@vinylkrate/shared";
+import { ConnectionError, parseJson, type Platform, understood } from "./platform.ts";
 
 /** Home Assistant's answer to a command it refused. */
 export class CommandError extends Error {
@@ -11,16 +12,16 @@ export class CommandError extends Error {
   }
 }
 
-/** Sends one command and returns its result, or throws a CommandError. */
-export type Command = <T>(command: { type: string; [field: string]: unknown }) => Promise<T>;
+/** Sends one command and returns its result, checked with the schema, or throws a CommandError. */
+export type Command = <T extends z.ZodType>(command: { type: string; [field: string]: unknown }, result: T) => Promise<z.output<T>>;
 
-interface Message {
-  type: string;
-  id?: number;
-  success?: boolean;
-  result?: unknown;
-  error?: { code: string; message: string };
-}
+const messageSchema = z.object({
+  type: z.string(),
+  id: z.number().nullish(),
+  success: z.boolean().nullish(),
+  result: z.unknown().optional(),
+  error: z.object({ code: z.string(), message: z.string() }).nullish(),
+});
 
 const TIMEOUT_MS = 15_000;
 
@@ -32,7 +33,7 @@ const TIMEOUT_MS = 15_000;
 export function withSocket<T>(platform: Platform, address: string, accessToken: string, work: (command: Command) => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const socket = new platform.WebSocket(`${address.replace(/^http/, "ws")}/api/websocket`);
-    const waiting = new Map<number, { resolve: (result: never) => void; reject: (err: Error) => void }>();
+    const waiting = new Map<number, { resolve: (result: unknown) => void; reject: (err: Error) => void }>();
     let lastId = 0;
 
     const finish = (settle: () => void) => {
@@ -44,28 +45,37 @@ export function withSocket<T>(platform: Platform, address: string, accessToken: 
     const lost = () => fail(new ConnectionError("unreachable", "The connection to Home Assistant was lost."));
     const timer = setTimeout(lost, TIMEOUT_MS);
 
-    const command: Command = (message) =>
-      new Promise((resolve, reject) => {
+    const command: Command = async (message, schema) => {
+      const result = await new Promise<unknown>((resolve, reject) => {
         lastId += 1;
         waiting.set(lastId, { resolve, reject });
         socket.send(JSON.stringify({ id: lastId, ...message }));
       });
+      return understood(schema, result);
+    };
 
     socket.onerror = lost;
     socket.onclose = lost;
-    socket.onmessage = (event) => {
-      const message = JSON.parse(String(event.data)) as Message;
+    const receive = (text: string) => {
+      const message = understood(messageSchema, parseJson(text));
       if (message.type === "auth_required") {
         socket.send(JSON.stringify({ type: "auth", access_token: accessToken }));
       } else if (message.type === "auth_ok") {
         work(command).then((result) => finish(() => resolve(result)), fail);
       } else if (message.type === "auth_invalid") {
         fail(new ConnectionError("login", "Home Assistant no longer accepts this login. Log in again."));
-      } else if (message.type === "result" && message.id !== undefined) {
+      } else if (message.type === "result" && message.id != null) {
         const answer = waiting.get(message.id);
         waiting.delete(message.id);
-        if (message.success) answer?.resolve(message.result as never);
+        if (message.success) answer?.resolve(message.result);
         else answer?.reject(new CommandError(message.error?.code ?? "unknown", message.error?.message ?? "Home Assistant refused the command"));
+      }
+    };
+    socket.onmessage = (event) => {
+      try {
+        receive(String(event.data));
+      } catch (err) {
+        fail(err instanceof Error ? err : new Error(String(err)));
       }
     };
   });
