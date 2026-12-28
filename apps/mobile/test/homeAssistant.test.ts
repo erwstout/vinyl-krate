@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApi } from "../src/api.ts";
+import { createApi, done } from "../src/api.ts";
 import { connectionChecks } from "../src/checks.ts";
 import { HomeAssistant } from "../src/homeAssistant/HomeAssistant.ts";
 import { finishLogin, forgetLogin, type Login, REDIRECT_URI, revokeLogin, savedLogin, startLogin } from "../src/homeAssistant/login.ts";
@@ -76,6 +76,13 @@ describe("requests through ingress", () => {
     const results: string[] = [];
     for (const check of connectionChecks(home, createApi(home))) results.push(await check.run());
     expect(results).toEqual(["Server 1.2.3 knows you as Erin", "Arrived unchanged", "Got a new one by itself"]);
+  });
+
+  it("says to update a server that lacks what the app asks for", async () => {
+    const home = await connect();
+    await expect(done(home.fetch("/api/from-a-newer-version"))).rejects.toThrow("Update it in Home Assistant");
+    // Something missing keeps the server's own words.
+    await expect(done(home.fetch("/api/records/99"))).rejects.toThrow("This record isn't in the collection any more");
   });
 
   it("asks for one session, however many requests start together", async () => {
