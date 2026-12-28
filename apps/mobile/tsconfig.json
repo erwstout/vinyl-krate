@@ -1,6 +1,8 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
+    // What the phone's JavaScript engine (Hermes) has. Calling anything newer, such as toSorted, crashes the app.
+    "lib": ["DOM", "ES2022", "ES2024.Collection", "ES2024.Promise"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
