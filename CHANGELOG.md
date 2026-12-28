@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0](https://github.com/erwstout/vinyl-krate/compare/v0.1.0...v0.2.0) (2026-12-28)
+
+### Features
+
+* search, scan and keep your records ([#17](https://github.com/erwstout/vinyl-krate/issues/17)) ([32d1028](https://github.com/erwstout/vinyl-krate/commit/32d10288b559be6fd509a1044006f389da1b940e))
+
 ## [0.1.0](https://github.com/erwstout/vinyl-krate/compare/v0.0.0...v0.1.0) (2026-12-27)
 
 ### Features
