@@ -51,17 +51,17 @@ export class Wikimedia {
   private readonly client: SourceClient;
 
   constructor(options: SourceOptions = {}) {
-    this.client = new SourceClient({ name: "Wikimedia", minIntervalMs: MIN_INTERVAL_MS, ...options, retries: RETRIES });
+    this.client = new SourceClient({ name: "Wikimedia", minIntervalMs: MIN_INTERVAL_MS, ...options, retries: RETRIES, waitWhenTold: true });
   }
 
   /** The name of the photo Wikidata has for someone, or null. */
   async photoOf(wikidataId: string): Promise<string | null> {
     const answer = await this.get(claimsAnswer, WIKIDATA, { action: "wbgetclaims", entity: wikidataId, property: "P18" });
-    const photos = answer?.claims.P18 ?? [];
+    const photos = (answer?.claims.P18 ?? []).filter(({ rank }) => rank !== "deprecated");
     return (photos.find(({ rank }) => rank === "preferred") ?? photos[0])?.mainsnak.datavalue.value ?? null;
   }
 
-  /** A photo by its name on Commons. Null when it isn't there any more. */
+  /** A photo by its name on Commons. Null when it isn't there any more, or doesn't say what its license is. */
   async photo(name: string): Promise<CommonsPhoto | null> {
     const answer = await this.get(imageAnswer, COMMONS, {
       action: "query",
@@ -78,12 +78,14 @@ export class Wikimedia {
     // Photos are on several of its servers.
     if (!info || !url || !/^https:\/\/\w+\.wikimedia\.org\//.test(url) || !info.descriptionurl.startsWith(`${COMMONS}/`)) return null;
     const { Artist: author, LicenseShortName: license, LicenseUrl: licenseUrl } = info.extmetadata ?? {};
+    const licenseName = textOf(license?.value);
+    if (!licenseName) return null;
     return {
       url,
       thumbUrl: url.replace(`/${LARGE}px-`, `/${SMALL}px-`),
       credit: {
         author: textOf(author?.value),
-        license: textOf(license?.value),
+        license: licenseName,
         licenseUrl: webAddress(licenseUrl?.value),
         pageUrl: info.descriptionurl,
       },
@@ -108,13 +110,18 @@ export function commonsPhotoName(address: string): string | null {
   }
 }
 
+/** Credits are far shorter. Anyone can write them, and taking tags out of a huge one is slow. */
+const MAX_HTML = 5000;
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
 /** What a bit of HTML says, on one line. Commons writes credits with links in them. */
 export function textOf(html: string | undefined): string | null {
   if (!html) return null;
   const text = html
+    .slice(0, MAX_HTML)
     .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, "")
+    // Some templates write everything twice, once for machines.
+    .replace(/<(\w+)\b[^>]*display:\s*none[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/<br\s*\/?>|<\/(p|div|li|td|tr)>/gi, " ")
     .replace(/<[^>]*>/g, "")
     .replace(/&(?:#x([\da-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex?: string, decimal?: string, name?: string) => {

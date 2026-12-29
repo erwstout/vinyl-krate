@@ -1,30 +1,35 @@
 import { artistKey, type CollectionRecord, type PhotoCredit, type Want } from "@vinylkrate/shared";
 import { color, IconButton, space, Text } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useMemo } from "react";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
 import { copiesText, inReleaseOrder, listArtists, nameSize, ownedText, wantsBy } from "../artists.ts";
 import { Cover } from "../Cover.tsx";
 import { known, withOriginal } from "../format.ts";
+import { openLink } from "../openLink.ts";
 import { useArtistPhotos, useDiscogsArtist, useRecords, useWants } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
+import { lookingFor } from "../wantlist.ts";
 
 /** How far the name goes on below the photo. */
 const BELOW = 28;
 
 export function ArtistScreen() {
   const router = useRouter();
-  const { name: asked } = useLocalSearchParams<{ name: string }>();
+  const params = useLocalSearchParams<{ name?: string | string[] }>();
+  // A link from outside the app can have none, or several.
+  const asked = [params.name ?? ""].flat()[0] ?? "";
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { data: records, error, refetch } = useRecords();
   const wants = useWants();
   const photos = useArtistPhotos();
   const key = artistKey(asked);
-  const artist = listArtists(records ?? []).find((one) => one.key === key);
+  const artist = useMemo(() => listArtists(records ?? []).find((one) => one.key === key), [records, key]);
   const photo = photos.data?.get(key) ?? null;
-  // Only asked for once it is clear that there is no photo to keep.
+  // Not while the server may still answer with a stored one.
   const discogs = useDiscogsArtist(artist?.records.find(({ source }) => source === "discogs")?.id, !photos.isPending && photo === null);
 
   if (!records) return <Waiting error={error} onRetry={refetch} />;
@@ -101,7 +106,8 @@ function Owned({ record }: { record: CollectionRecord }) {
 
 function Wanted({ want }: { want: Want }) {
   const router = useRouter();
-  const { id, title, artist, thumb, year, label } = want;
+  const { id, title, artist, thumb } = want;
+  const facts = lookingFor(want);
   return (
     <Pressable role="link" onPress={() => router.push({ pathname: "/want/[id]", params: { id: String(id) } })} style={styles.wanted}>
       <Cover source={thumb} title={title} artist={artist} size={64} />
@@ -109,9 +115,11 @@ function Wanted({ want }: { want: Want }) {
         <Text variant="label" numberOfLines={2}>
           {title}
         </Text>
-        <Text variant="small" tone="muted" numberOfLines={1}>
-          {withOriginal(known(year, label), want)}
-        </Text>
+        {facts !== "" && (
+          <Text variant="small" tone="muted" numberOfLines={1}>
+            {facts}
+          </Text>
+        )}
       </View>
     </Pressable>
   );
@@ -119,23 +127,19 @@ function Wanted({ want }: { want: Want }) {
 
 /** Free licenses ask for the photographer and the license beside the photo. */
 function Credit({ credit: { author, license, licenseUrl, pageUrl } }: { credit: PhotoCredit }) {
-  const open = (address: string) => () => void Linking.openURL(address);
   return (
     <Text variant="small" tone="muted">
       Photo{author ? ` by ${author}` : ""}, from{" "}
-      <Text variant="small" role="link" style={styles.link} onPress={open(pageUrl)}>
+      <Text variant="small" role="link" style={styles.link} onPress={() => openLink(pageUrl)}>
         Wikimedia Commons
       </Text>
-      {license && ", "}
-      {license && (
-        <Text
-          variant="small"
-          role={licenseUrl ? "link" : undefined}
-          style={licenseUrl ? styles.link : undefined}
-          onPress={licenseUrl ? open(licenseUrl) : undefined}
-        >
+      ,{" "}
+      {licenseUrl ? (
+        <Text variant="small" role="link" style={styles.link} onPress={() => openLink(licenseUrl)}>
           {license}
         </Text>
+      ) : (
+        license
       )}
       .
     </Text>

@@ -51,7 +51,9 @@ describe("the artists", () => {
     expect(findArtist(artists, "dial")?.name).toBe("The Dialtones");
     expect(findArtist(artists, "drive van")?.name).toBe("Vanta Drive");
     for (const query of ["", "tones", "e x"]) expect(findArtist(artists, query)).toBeUndefined();
-    expect(findArtist(listArtists([record(1, "Can"), record(2, "Candi Staton")]), "can")).toBeUndefined();
+    const queens = listArtists([record(1, "Queen"), record(2, "Queens of the Stone Age")]);
+    expect(findArtist(queens, "quee")).toBeUndefined();
+    expect(findArtist(queens, "queen")?.name).toBe("Queen");
   });
 });
 
@@ -75,6 +77,12 @@ describe("an artist's page", () => {
     for (const originalYear of [2020, 2021, null]) expect(withOriginal("2020", { year: 2020, originalYear })).toBe("2020");
   });
 
+  it("has the oldest pressing of an album first, also when only one of them says when that came out", () => {
+    const pressing = (id: number, title: string, year: number, originalYear: number | null) =>
+      record(id, "Marla Quist", { title, albumId: "70", year, originalYear });
+    expect(inReleaseOrder([pressing(1, "Night Ferry", 2014, 1973), pressing(2, "Night Ferry", 1974, null)]).map(({ id }) => id)).toEqual([2, 1]);
+  });
+
   it("counts albums and copies", () => {
     expect(ownedText(records)).toBe("3 albums and 5 copies in your collection");
     expect(ownedText([records[0]!])).toBe("1 album and 1 copy in your collection");
@@ -83,7 +91,10 @@ describe("an artist's page", () => {
   });
 
   it("has what is wanted by them", () => {
-    const want = (id: number, artist: string, year: number | null) => ({ ...record(id, artist), year }) as unknown as Want;
+    const want = (id: number, artist: string, year: number | null): Want => {
+      const { copies: _copies, detailsPending: _detailsPending, ...facts } = record(id, artist, { year });
+      return { ...facts, source: "discogs", sourceId: String(id), anyPressing: true, maxCents: null, notes: null, addedAt: "2026-01-01T00:00:00Z" };
+    };
     expect(wantsBy("dialtones", [want(1, "The Dialtones", null), want(2, "Fennimore", 1970), want(3, "Dialtones", 1980)]).map(({ id }) => id)).toEqual([3, 1]);
   });
 

@@ -1,12 +1,13 @@
 import { artistKey, type Copy, isSomeone, lookupSourceNames, type RecordPage } from "@vinylkrate/shared";
 import { Button, color, Icon, IconButton, radius, space, Text } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { inReleaseOrder } from "../artists.ts";
 import { circleIn, Cover } from "../Cover.tsx";
 import { bySide, count, formatDate, formatPrice, known, playingTime, withOriginal } from "../format.ts";
 import { useOpenArtist } from "../openArtist.ts";
+import { openLink } from "../openLink.ts";
 import { useDiscogsCover, useRecord, useRecords } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
 
@@ -179,7 +180,8 @@ function MoreByArtist({ record }: { record: RecordPage }) {
   const size = (width - 40 - 10) / 2;
   const artist = artistKey(record.artist);
   const more = inReleaseOrder(records.filter((other) => other.id !== record.id && artistKey(other.artist) === artist));
-  if (more.length === 0) return null;
+  // Compilations by "Various" have nothing to do with each other.
+  if (more.length === 0 || !isSomeone(record.artist)) return null;
   return (
     <Section title="More of theirs you own">
       <View style={styles.more}>
@@ -212,7 +214,7 @@ function Credits({ record, discogsCover }: { record: RecordPage; discogsCover: b
         {text.join(" ")}
       </Text>
       {sourceUrl && (
-        <Text variant="small" role="link" style={styles.link} onPress={() => void Linking.openURL(sourceUrl)}>
+        <Text variant="small" role="link" style={styles.link} onPress={() => openLink(sourceUrl)}>
           See it on {sourceName}
         </Text>
       )}

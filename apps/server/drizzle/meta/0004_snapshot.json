@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "dcdaf329-f183-4b42-82ba-cadd8fa41eb9",
+  "id": "1da409e8-c023-4588-9d4b-0179159ec25a",
   "prevId": "54068f4f-a0b4-49b2-bd48-3099334b51f6",
   "tables": {
     "artists": {
@@ -35,20 +35,12 @@
           "notNull": false,
           "autoincrement": false
         },
-        "newest_release_id": {
-          "name": "newest_release_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "checked_at": {
           "name": "checked_at",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -317,6 +309,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "original_year": {
+          "name": "original_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "original_year_checked_at": {
+          "name": "original_year_checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "fetched_at": {
           "name": "fetched_at",

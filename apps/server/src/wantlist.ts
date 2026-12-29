@@ -4,20 +4,20 @@ import type { Db } from "./db/client.ts";
 import { releases, wants } from "./db/schema.ts";
 import { AppError } from "./errors.ts";
 import type { Lookups } from "./lookups.ts";
-import { coverPending, coverUrl, lookUpRelease } from "./records.ts";
+import { coverPending, lookUpRelease, releaseFacts } from "./records.ts";
 import { deleteUnusedReleases } from "./wants.ts";
 
 /** The whole wantlist, newest first. */
 export async function listWants(db: Db): Promise<Want[]> {
   const rows = await db.select().from(wants).innerJoin(releases, eq(wants.releaseId, releases.id)).orderBy(desc(wants.addedAt), desc(wants.releaseId));
   return rows.flatMap(({ wants: { releaseId: _releaseId, ...want }, releases: row }) => {
-    const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear } = row;
+    const { source, sourceId } = row;
     // Only looked-up pressings can be wanted.
     if (source === "manual" || sourceId === null) return [];
     return {
-      ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear },
-      cover: coverUrl(row.cover),
-      thumb: coverUrl(row.thumb),
+      ...releaseFacts(row),
+      source,
+      sourceId,
       coverPending: coverPending(row.coverCheckedAt, [want.addedAt]),
       ...want,
     };

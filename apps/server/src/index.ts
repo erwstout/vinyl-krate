@@ -2,7 +2,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { Backups } from "./backups.ts";
 import { type Config, loadConfig } from "./config.ts";
-import { CoverFinder, CoverStore } from "./covers.ts";
+import { CoverFinder } from "./covers.ts";
 import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
 import { DetailsFinder } from "./details.ts";
 import { DiscogsImporter } from "./discogsImport.ts";
@@ -11,6 +11,7 @@ import { errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { Lookups } from "./lookups.ts";
 import { PhotoFinder } from "./photos.ts";
+import { PictureStore } from "./pictures.ts";
 import { Wikimedia } from "./sources/wikimedia.ts";
 import { version } from "./version.ts";
 import { YearFinder } from "./years.ts";
@@ -46,11 +47,10 @@ if (fromNewerVersion(database, config.migrationsDir)) {
 backups.start();
 
 const lookups = new Lookups(database.db);
-const covers = new CoverStore(config.coversDir);
+const covers = new PictureStore(config.coversDir);
 const coverFinder = new CoverFinder({ db: database.db, store: covers, musicBrainz: lookups.musicBrainz });
 coverFinder.start();
-const photoStore = new CoverStore(config.photosDir);
-const photos = new PhotoFinder({ db: database.db, store: photoStore, musicBrainz: lookups.musicBrainz, wikimedia: new Wikimedia() });
+const photos = new PhotoFinder({ db: database.db, store: new PictureStore(config.photosDir), musicBrainz: lookups.musicBrainz, wikimedia: new Wikimedia() });
 photos.start();
 const years = new YearFinder({ db: database.db, lookups });
 years.start();
@@ -76,7 +76,6 @@ const app = createApp({
   lookups,
   covers,
   photos,
-  photoStore,
   importer,
   onRecordAdded: findTheRest,
   assetsDir: config.assetsDir,

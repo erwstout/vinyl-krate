@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { oneAtATime } from "./background.ts";
+import { BackgroundJob, GIVE_UP_AFTER } from "./background.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
 import { errorMessage } from "./errors.ts";
@@ -7,8 +7,6 @@ import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
 import { MINUTE } from "./time.ts";
 
-/** After this many failures in a row Discogs is down or busy, not the record odd. */
-const GIVE_UP_AFTER = 3;
 const TRY_AGAIN = 10 * MINUTE;
 
 export interface DetailsFinderOptions {
@@ -23,30 +21,15 @@ export interface DetailsFinderOptions {
  * the background: Discogs allows one call a second. What is left goes on after
  * a restart, or once Discogs answers again.
  */
-export class DetailsFinder {
-  /** Looks up everything still to do. Never rejects. */
-  readonly run = oneAtATime("Looking up imported records", () => this.findAll());
+export class DetailsFinder extends BackgroundJob {
   private readonly options: DetailsFinderOptions;
-  private timer: NodeJS.Timeout | null = null;
-  private stopped = false;
 
   constructor(options: DetailsFinderOptions) {
+    super("Looking up imported records", TRY_AGAIN);
     this.options = options;
   }
 
-  /** Looks now and every ten minutes. */
-  start(): void {
-    void this.run();
-    this.timer = setInterval(() => void this.run(), TRY_AGAIN);
-    this.timer.unref();
-  }
-
-  stop(): void {
-    this.stopped = true;
-    if (this.timer) clearInterval(this.timer);
-  }
-
-  private async findAll(): Promise<void> {
+  protected async work(): Promise<void> {
     const { db, lookups, onFound } = this.options;
     const waiting = await db
       .select({ id: releases.id, sourceId: releases.sourceId })

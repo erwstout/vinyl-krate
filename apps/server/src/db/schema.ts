@@ -93,7 +93,6 @@ export const artists = sqliteTable("artists", {
   photo: text("photo"),
   thumb: text("thumb"),
   credit: text("credit", { mode: "json" }).$type<PhotoCredit>(),
-  /** Their newest record at the time. A newer one can tell who they are when the others couldn't. */
-  newestReleaseId: integer("newest_release_id").notNull(),
-  checkedAt: text("checked_at").notNull().default(now),
+  /** When looking for it last came to an answer, found or not. */
+  checkedAt: text("checked_at").notNull(),
 });

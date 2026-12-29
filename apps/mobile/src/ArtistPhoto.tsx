@@ -1,10 +1,10 @@
 import type { ArtistPhoto as Photo, CollectionRecord } from "@vinylkrate/shared";
 import { color } from "@vinylkrate/ui";
 import { Image } from "expo-image";
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Defs, LinearGradient, Rect, Stop, Svg } from "react-native-svg";
 import { Cover } from "./Cover.tsx";
+import { useFailedPictures } from "./failedPictures.ts";
 import { ServerImage } from "./ServerImage.tsx";
 import { useConnection } from "./Session.tsx";
 
@@ -28,16 +28,15 @@ export interface ArtistPhotoProps {
 /** An artist's photo, or else the cover of one of their records. */
 export function ArtistPhoto({ name, photo, discogs = null, records, width, height, large = false }: ArtistPhotoProps) {
   const { home } = useConnection();
-  const [failed, setFailed] = useState<string[]>([]);
-  const fail = (source: string) => () => setFailed((others) => [...others, source]);
+  const { hasFailed, fail } = useFailedPictures();
   const stored = photo && (large ? photo.photo : photo.thumb);
   const box = { width, height, backgroundColor: color.surface };
-  if (stored && !failed.includes(stored)) {
-    return <ServerImage home={home} path={stored} alt={name} style={box} contentPosition={FACE} onError={fail(stored)} />;
+  if (stored && !hasFailed(stored)) {
+    return <ServerImage home={home} path={stored} alt={name} style={box} contentPosition={FACE} onError={() => fail(stored)} />;
   }
-  if (discogs && !failed.includes(discogs)) {
+  if (discogs && !hasFailed(discogs)) {
     // Not on the phone's disk: Discogs' pictures may not be kept.
-    return <Image source={discogs} alt={name} style={box} contentPosition={FACE} cachePolicy="memory" onError={fail(discogs)} />;
+    return <Image source={discogs} alt={name} style={box} contentPosition={FACE} cachePolicy="memory" onError={() => fail(discogs)} />;
   }
   const record = records.find(({ thumb }) => thumb) ?? records[0];
   if (!record) return <View style={box} />;

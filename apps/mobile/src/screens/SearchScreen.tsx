@@ -1,7 +1,7 @@
 import { type Album, type CollectionRecord, findOwned, lookupSourceNames, searchRecords } from "@vinylkrate/shared";
 import { Button, color, font, Icon, IconButton, space, Text } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useChecking } from "../Checking.tsx";
 import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
@@ -9,7 +9,7 @@ import { type Artist, findArtist, listArtists } from "../artists.ts";
 import { useOpenArtist } from "../openArtist.ts";
 import { byAlbum } from "../collection.ts";
 import { Cover } from "../Cover.tsx";
-import { count, known, labelAndNumber, listed, releaseYear, withOriginal } from "../format.ts";
+import { count, known, labelAndNumber, listed, withOriginal } from "../format.ts";
 import type { Checked } from "../ownership.ts";
 import { type LookupQuery, useArtistPhotos, useLookup, useRecords } from "../queries.ts";
 import { Screen, Section, Waiting } from "../Screen.tsx";
@@ -29,6 +29,7 @@ export function SearchScreen() {
   const { setChecked } = useChecking();
   const collection = useRecords();
   const records = collection.data ?? [];
+  const artists = useMemo(() => listArtists(collection.data ?? []), [collection.data]);
   const [text, setText] = useState("");
   const [query, setQuery] = useState<LookupQuery | null>(barcode ? { barcode } : null);
   const typed = text.trim();
@@ -42,7 +43,7 @@ export function SearchScreen() {
 
   const own = byAlbum(searchRecords(records, typed));
   // Only when looking around: someone in a store wants to know about the record.
-  const artist = from === "collection" ? findArtist(listArtists(records), typed) : undefined;
+  const artist = from === "collection" ? findArtist(artists, typed) : undefined;
   const lookup = useLookup(query);
   const albums = lookup.data?.albums ?? [];
   /** The answer is for what is typed now. */
@@ -144,12 +145,11 @@ function ArtistCard({ artist: { key, name, records } }: { artist: Artist }) {
 
 function OwnAlbum({ records, onPress }: { records: CollectionRecord[]; onPress: () => void }) {
   const first = records[0]!;
-  const years = [...new Set(records.flatMap(({ year }) => year ?? []))].sort((a, b) => a - b).map(String);
+  const years = [...new Set(records.flatMap(({ year }) => year ?? []))].sort((a, b) => a - b);
   const copies = records.reduce((sum, record) => sum + record.copies.length, 0);
-  const oldest = [...records].sort((a, b) => releaseYear(a) - releaseYear(b))[0]!;
-  const pressed = records.flatMap(({ year }) => year ?? []);
-  const original = { year: pressed.length > 0 ? Math.min(...pressed) : null, originalYear: oldest.originalYear };
-  const facts = withOriginal(known(listed(years), count(copies, "copy", "copies")), original);
+  const originals = records.flatMap(({ originalYear }) => originalYear ?? []);
+  const oldest = { year: years[0] ?? null, originalYear: originals.length > 0 ? Math.min(...originals) : null };
+  const facts = withOriginal(known(listed(years.map(String)), count(copies, "copy", "copies")), oldest);
   return <Row cover={records.find(({ thumb }) => thumb)?.thumb ?? null} title={first.title} artist={first.artist} facts={facts} owned onPress={onPress} />;
 }
 

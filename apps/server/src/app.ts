@@ -8,12 +8,12 @@ import { secureHeaders } from "hono/secure-headers";
 import { pinoLogger } from "hono-pino";
 import { type Env, identifyCaller } from "./caller.ts";
 import type { Database } from "./db/client.ts";
-import type { CoverStore } from "./covers.ts";
 import type { DiscogsImporter } from "./discogsImport.ts";
 import { AppError } from "./errors.ts";
 import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
 import type { PhotoFinder } from "./photos.ts";
+import type { PictureStore } from "./pictures.ts";
 import { artistRoutes, collectionRoutes, importRoutes, lookupRoutes, wantRoutes } from "./routes.ts";
 import { jsonBody } from "./validate.ts";
 import { version as buildVersion } from "./version.ts";
@@ -21,10 +21,8 @@ import { version as buildVersion } from "./version.ts";
 export interface AppOptions {
   database: Database;
   lookups: Lookups;
-  covers: CoverStore;
+  covers: PictureStore;
   photos: PhotoFinder;
-  /** Where `photos` keeps them. */
-  photoStore: CoverStore;
   importer: DiscogsImporter;
   /** Called when a record was added or wanted, to look for its cover and its artist's photo. */
   onRecordAdded?: () => void;

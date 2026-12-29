@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import type { ArtistPhotos } from "@vinylkrate/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { CoverStore } from "../src/covers.ts";
+import { PictureStore } from "../src/pictures.ts";
 import { artists, copies, releases } from "../src/db/schema.ts";
 import { PhotoFinder } from "../src/photos.ts";
 import { MusicBrainz } from "../src/sources/musicbrainz.ts";
@@ -53,7 +53,7 @@ async function finder(given: Parameters<typeof fakeFetch>[0]) {
   const database = await testDatabase();
   const { db } = database;
   const dir = temporaryFolder();
-  const store = new CoverStore(dir);
+  const store = new PictureStore(dir);
   const { fetch, calls } = fakeFetch(given);
   const options = { fetch, minIntervalMs: 0 };
   const photos = new PhotoFinder({ db, store, fetch, musicBrainz: new MusicBrainz(options), wikimedia: new Wikimedia(options) });
@@ -72,10 +72,10 @@ async function finder(given: Parameters<typeof fakeFetch>[0]) {
 
 describe("finding an artist's photo", () => {
   it("goes from the record to who made it to Wikimedia Commons, and keeps both sizes and the credit", async () => {
-    const { photos, own, store, database } = await finder(answers);
+    const { photos, own, database } = await finder(answers);
     await own("Marla Quist");
     await photos.run();
-    const app = await testApp({ database, photos, photoStore: store, homeAssistant: false });
+    const app = await testApp({ database, photos, homeAssistant: false });
     const { searching, photos: found } = (await (await app.request("/api/artists/photos")).json()) as ArtistPhotos;
     expect(searching).toBe(false);
     expect(found).toEqual([
@@ -111,6 +111,7 @@ describe("finding an artist's photo", () => {
       "entity=Q42": {
         claims: {
           P18: [
+            { rank: "deprecated", mainsnak: { datavalue: { value: "Someone else.jpg" } } },
             { rank: "normal", mainsnak: { datavalue: { value: "Old.jpg" } } },
             { rank: "preferred", mainsnak: { datavalue: { value: "Marla Quist 1975.jpg" } } },
           ],
@@ -127,7 +128,13 @@ describe("finding an artist's photo", () => {
     const { photos, own } = await finder({
       "titles=File:Marla.svg&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1280": {
         query: {
-          pages: [{ imageinfo: [{ thumburl: "https://upload.wikimedia.org/a.svg", descriptionurl: "https://commons.wikimedia.org/wiki/File:Marla.svg" }] }],
+          pages: [
+            {
+              imageinfo: [
+                { thumburl: "https://upload.wikimedia.org/a.svg", descriptionurl: "https://commons.wikimedia.org/wiki/File:Marla.svg", extmetadata: credit },
+              ],
+            },
+          ],
         },
       },
       "/a.svg": new Response("<svg>"),
@@ -174,16 +181,57 @@ describe("finding an artist's photo", () => {
     expect(down.calls).toHaveLength(3);
   });
 
+  it("gets to everyone, however often the first ones fail", async () => {
+    const { photos, own, db } = await finder({ "resource=https://www.discogs.com/release/66": new Error("no route") });
+    for (let i = 0; i < 6; i++) await own(i < 3 ? `Odd ${i}` : `Artist ${i}`, { sourceId: i < 3 ? `66${i}` : String(i) });
+    for (let i = 0; i < 3; i++) await own(`Odd ${i}`, { sourceId: `669${i}` });
+    await photos.run();
+    expect(await db.select().from(artists)).toHaveLength(0);
+    await photos.run();
+    expect((await db.select().from(artists)).map(({ key }) => key).sort()).toEqual(["artist 3", "artist 4", "artist 5"]);
+  });
+
+  it("looks again once the details of an imported record are in", async () => {
+    const { photos, own, db } = await finder({
+      ...answers,
+      "discogs.com/master/70": { relations: [] },
+      "barcode:": { releases: [{ id: ALBUM, title: "Night Ferry" }] },
+      [`/ws/2/release/${ALBUM}`]: answers[`/ws/2/release-group/${ALBUM}`]!,
+    });
+    const id = await own("Marla Quist");
+    await photos.run();
+    expect((await photos.list()).photos).toHaveLength(0);
+    const fetchedAt = new Date(Date.now() + 1).toISOString();
+    await db
+      .update(releases)
+      .set({ barcodes: ["724384260958"], fetchedAt })
+      .where(eq(releases.id, id));
+    await photos.run();
+    expect((await photos.list()).photos).toHaveLength(1);
+  });
+
+  it("keeps no photo whose license isn't clear", async () => {
+    const { photos, own } = await finder({ ...answers, "iiurlwidth=1280": commons({ Artist: credit.Artist }) });
+    await own("Marla Quist");
+    await photos.run();
+    expect((await photos.list()).photos).toHaveLength(0);
+  });
+
   it("recognizes someone by several albums with one name, unless those are by different people", async () => {
     const OTHER = "cccccccc-0000-4000-8000-000000000000";
     for (const [second, found] of [
       [MARLA, 1],
       [OTHER, 0],
     ] as const) {
-      const album = (id: string, artist: string) => ({ id, title: "Night Ferry", "artist-credit": [{ name: "Marla Quist", artist: { id: artist } }] });
+      const album = (id: string, artist: string, type: string) => ({
+        id,
+        title: "Night Ferry",
+        "primary-type": type,
+        "artist-credit": [{ name: "Marla Quist", artist: { id: artist } }],
+      });
       const { photos, own } = await finder({
         ...answers,
-        "/ws/2/release-group?": { "release-groups": [album(ALBUM, MARLA), album(OTHER, second)] },
+        "/ws/2/release-group?": { "release-groups": [album(ALBUM, MARLA, "Album"), album(OTHER, second, "Single")] },
       });
       await own("Marla Quist", { source: "manual", sourceId: null, albumId: null });
       await photos.run();
@@ -193,12 +241,12 @@ describe("finding an artist's photo", () => {
 
   it("keeps a PNG as one", async () => {
     const png = new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
-    const { photos, own, store, database } = await finder({ ...answers, "/1280px-Marla.jpg": png, "/500px-Marla.jpg": png });
+    const { photos, own, database } = await finder({ ...answers, "/1280px-Marla.jpg": png, "/500px-Marla.jpg": png });
     await own("Marla Quist");
     await photos.run();
     const path = (await photos.list()).photos[0]!.photo;
     expect(path).toMatch(/\.png$/);
-    const app = await testApp({ database, photos, photoStore: store, homeAssistant: false });
+    const app = await testApp({ database, photos, homeAssistant: false });
     expect((await app.request(path)).headers.get("content-type")).toBe("image/png");
   });
 
@@ -281,5 +329,7 @@ describe("what Wikimedia writes", () => {
   it("becomes plain text", () => {
     expect(textOf("<div><style>.a{}</style><b>J&#246;rg</b><br>&lt;press&gt;&nbsp;&#x41;</div>\n")).toBe("Jörg <press> A");
     expect(textOf("<span></span>")).toBeNull();
+    expect(textOf('Unknown author<span style="display: none;">Unknown author</span>')).toBe("Unknown author");
+    expect(textOf("<".repeat(1_000_000))).toHaveLength(200);
   });
 });

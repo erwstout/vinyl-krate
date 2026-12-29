@@ -75,14 +75,14 @@ export function useDiscogsCover(id: number, enabled: boolean) {
 
 const photosByArtist = ({ photos }: ArtistPhotos) => new Map(photos.map((photo) => [photo.artist, photo]));
 
-/** The photos of the artists in the collection, by their key. */
+/** The photos of the artists in the collection, by their key. A search for many takes hours, so it only looks for new ones once a minute. */
 export function useArtistPhotos() {
   const { api } = useConnection();
   return useQuery({
     queryKey: ["artist-photos"],
     queryFn: () => read(api.artists.photos.$get(), artistPhotosSchema),
     select: photosByArtist,
-    refetchInterval: ({ state: { data } }) => (data?.searching ? 15 * SECOND : false),
+    refetchInterval: ({ state: { data } }) => (data?.searching ? MINUTE : false),
   });
 }
 

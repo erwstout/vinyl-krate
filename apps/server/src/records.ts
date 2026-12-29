@@ -23,17 +23,24 @@ const notFound = () => new AppError("This record isn't in the collection any mor
 /** Two added within a millisecond stay in the order they came. */
 const oldestFirst = [asc(copies.addedAt), asc(sql`${copies}.rowid`)];
 
-export const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` : null);
+const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` : null);
 
 const toCopy = ({ releaseId: _releaseId, discogsInstanceId: _discogsInstanceId, ...copy }: CopyRow): Copy => copy;
 
-function toRecord(row: ReleaseRow, rows: CopyRow[]): CollectionRecord {
-  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear, detailsPending } =
-    row;
+/** What the phone hears about a pressing, owned or wanted. */
+export function releaseFacts(row: ReleaseRow) {
+  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, originalYear, country, format, genres, barcodes, color } = row;
   return {
-    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear, detailsPending },
+    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, originalYear, country, format, genres, barcodes, color },
     cover: coverUrl(row.cover),
     thumb: coverUrl(row.thumb),
+  };
+}
+
+function toRecord(row: ReleaseRow, rows: CopyRow[]): CollectionRecord {
+  return {
+    ...releaseFacts(row),
+    detailsPending: row.detailsPending,
     coverPending: coverPending(
       row.coverCheckedAt,
       rows.map(({ addedAt }) => addedAt),

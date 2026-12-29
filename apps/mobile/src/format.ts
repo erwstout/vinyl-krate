@@ -12,9 +12,12 @@ export const known = (...parts: (string | number | null | undefined)[]): string 
 
 type Years = Pick<CollectionRecord, "year" | "originalYear">;
 
+/** Whether the album first came out before this pressing. */
+export const isRepressing = ({ year, originalYear }: Years): boolean => originalYear !== null && (year === null || originalYear < year);
+
 /** Adds when the album first came out to the facts of a repressing: "2014, UK · originally 1974". */
-export const withOriginal = (facts: string, { year, originalYear }: Years): string =>
-  originalYear !== null && (year === null || originalYear < year) ? [facts, `originally ${originalYear}`].filter(Boolean).join(" · ") : facts;
+export const withOriginal = (facts: string, years: Years): string =>
+  isRepressing(years) ? [facts, `originally ${years.originalYear}`].filter(Boolean).join(" · ") : facts;
 
 /** When the album first came out, as far as is known. Unknown is after everything else. */
 export const releaseYear = ({ year, originalYear }: Years): number => Math.min(year ?? 9999, originalYear ?? 9999);

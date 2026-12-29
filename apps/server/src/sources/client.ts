@@ -37,8 +37,10 @@ interface ClientConfig extends SourceOptions {
   name: string;
   minIntervalMs: number;
   headers?: Record<string, string>;
-  /** How often to try again when the source says it is too busy (503), or how long to wait (429). */
+  /** How often to try again when the source says it is too busy (503). */
   retries?: number;
+  /** Waits as long as a 429 says. Holds up every call, so only for a source nobody waits for. */
+  waitWhenTold?: boolean;
 }
 
 /**
@@ -58,7 +60,7 @@ export class SourceClient {
 
   /** The answer, checked with the schema, or null for a 404. */
   async get<T extends z.ZodType>(url: URL, schema: T, signal?: AbortSignal): Promise<z.output<T> | null> {
-    const { name, retries = 0 } = this.config;
+    const { name, retries = 0, waitWhenTold = false } = this.config;
     for (let attempt = 0; ; attempt++) {
       await this.turn(signal);
       const res = await this.send(url, signal);
@@ -67,8 +69,7 @@ export class SourceClient {
       if (res.status === 404) return null;
       if (res.status === 503 && attempt < retries) continue;
       const wait = Number(res.headers.get("Retry-After")) * 1000;
-      // Not for someone who is waiting: they hear it is busy.
-      if (res.status === 429 && attempt < retries && !signal && wait > 0 && wait <= MAX_WAIT_MS) {
+      if (res.status === 429 && attempt < retries && waitWhenTold && wait > 0 && wait <= MAX_WAIT_MS) {
         this.nextCall = Math.max(this.nextCall, Date.now() + wait);
         continue;
       }

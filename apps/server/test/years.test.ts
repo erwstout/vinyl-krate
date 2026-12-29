@@ -51,4 +51,13 @@ describe("an album's first year", () => {
     expect(down.calls).toHaveLength(before + 4);
     expect((await down.years()).at(-1)).toBe(1981);
   });
+
+  it("is found for every album, however often the first ones fail", async () => {
+    const { find, add, years } = await finder({ "/masters/9": new Error("no route"), "/masters/70": { year: 1974 } });
+    for (const album of ["70", "91", "92", "93"]) await add("discogs", album);
+    await find.run();
+    expect(await years()).toEqual([null, null, null, null]);
+    await find.run();
+    expect(await years()).toEqual([1974, null, null, null]);
+  });
 });

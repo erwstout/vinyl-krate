@@ -28,9 +28,11 @@ You need Home Assistant OS 2026.11 or newer, reachable at an `https://` address 
 
 ## Where the details come from
 
-The collection is in your own database. [Discogs](https://www.discogs.com) is only asked when you look something up or import, and [MusicBrainz](https://musicbrainz.org) stands in when Discogs has nothing or can't be reached. Details are saved once, when you add a record.
+The collection is in your own database. [Discogs](https://www.discogs.com) is where the server looks things up, and [MusicBrainz](https://musicbrainz.org) stands in when Discogs has nothing or can't be reached. Details are saved once, when you add a record.
 
-Covers are saved from the [Cover Art Archive](https://coverartarchive.org). Discogs' own pictures are only shown live, since its [terms](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use) limit keeping them. VinylKrate isn't affiliated with Discogs.
+In the background, the server then asks the same source when the album first came out, so a repressing shows both years. Records typed in by hand have no original year.
+
+Covers are saved from the [Cover Art Archive](https://coverartarchive.org). Discogs' own pictures of covers and artists are only shown live, since its [terms](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use) limit keeping them. VinylKrate isn't affiliated with Discogs.
 
 Artist photos are saved from [Wikimedia Commons](https://commons.wikimedia.org), found through MusicBrainz and [Wikidata](https://www.wikidata.org), and shown with their photographer and license.
 
