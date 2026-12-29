@@ -1,4 +1,4 @@
-import { type CollectionRecord, plainText, sameAlbum, sortName } from "@vinylkrate/shared";
+import { albumKey, type CollectionRecord, type CopyFields, plainText, sameAlbum, sortName } from "@vinylkrate/shared";
 
 export const sorts = { newest: "Newest first", artist: "Artist", title: "Title", year: "Year" } as const;
 export type Sort = keyof typeof sorts;
@@ -63,11 +63,22 @@ export function letterOf(record: CollectionRecord, sort: "artist" | "title"): st
 /** Puts pressings of the same album together. */
 export function byAlbum(records: CollectionRecord[]): CollectionRecord[][] {
   const albums: CollectionRecord[][] = [];
+  /** Where in `albums` each ID and name is. Two of the same album share one of these, so only those need comparing. */
+  const places = new Map<string, Set<number>>();
   for (const record of records) {
+    const keys = [`${record.source} ${record.albumId}`, albumKey(record)].map((key) => places.get(key) ?? places.set(key, new Set()).get(key)!);
+    const near = [...new Set(keys.flatMap((found) => [...found]))].sort((a, b) => a - b);
     // With all of them: one typed by hand can have the name of two albums.
-    const album = albums.find((others) => others.every((other) => sameAlbum(other, record)));
-    if (album) album.push(record);
-    else albums.push([record]);
+    const place = near.find((i) => albums[i]!.every((other) => sameAlbum(other, record))) ?? albums.length;
+    if (place === albums.length) albums.push([]);
+    albums[place]!.push(record);
+    for (const found of keys) found.add(place);
   }
   return albums;
 }
+
+/** The record with other values for one of its copies, as the server will send it. */
+export const withCopy = <T extends CollectionRecord>(record: T, id: string, fields: CopyFields): T => ({
+  ...record,
+  copies: record.copies.map((copy) => (copy.id === id ? { ...copy, ...fields } : copy)),
+});

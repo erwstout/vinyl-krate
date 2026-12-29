@@ -1,4 +1,4 @@
-import type { Pressing, Want } from "@vinylkrate/shared";
+import { MAX_WANT_NOTES, type Pressing, type Want } from "@vinylkrate/shared";
 import { Button, Chip, space, Text, TextField } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -54,7 +54,7 @@ function WantForm({ want }: { want: Want }) {
   return (
     <Form about={{ title, artist, cover: want.thumb }} heading={title} lines={[artist]} saving={saving} error={update.error ?? remove.error} onSave={save}>
       <TextField label="Pay up to" {...price.field} />
-      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={500} />
+      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={MAX_WANT_NOTES} />
       <View style={styles.field}>
         <Text variant="label">Looking for</Text>
         <View style={styles.chips}>

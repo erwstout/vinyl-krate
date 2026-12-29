@@ -3,30 +3,19 @@ import { barcodeForms, sameBarcode } from "./barcodes.ts";
 import type { Album, Pressing } from "./lookups.ts";
 import { AlbumIndex, findOwned, plainText, recordsWithBarcode, sameAlbum, searchRecords, sortName } from "./matching.ts";
 import type { CollectionRecord } from "./records.ts";
+import { testRecord } from "./testing.ts";
 
-const record = (id: number, fields: Partial<CollectionRecord>): CollectionRecord => ({
-  id,
-  source: "discogs",
-  sourceId: String(id),
-  albumId: null,
-  title: "Night Ferry",
-  artist: "Marla Quist",
-  label: "Fathom",
-  catalogNumber: "FTH-1021",
-  year: 1974,
-  country: "UK",
-  format: "LP",
-  genres: [],
-  barcodes: [],
-  cover: null,
-  thumb: null,
-  color: null,
-  coverPending: false,
-  originalYear: null,
-  detailsPending: false,
-  copies: [],
-  ...fields,
-});
+const record = (id: number, fields: Partial<CollectionRecord>): CollectionRecord =>
+  testRecord(id, {
+    title: "Night Ferry",
+    artist: "Marla Quist",
+    label: "Fathom",
+    catalogNumber: "FTH-1021",
+    year: 1974,
+    country: "UK",
+    format: "LP",
+    ...fields,
+  });
 
 const album = (fields: Partial<Album>, sourceIds = ["900"]): Album => {
   const base = { source: "discogs" as const, albumId: "7", title: "Night Ferry", artist: "Marla Quist", ...fields };

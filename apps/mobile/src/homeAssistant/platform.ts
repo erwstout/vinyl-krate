@@ -44,7 +44,8 @@ export class ConnectionError extends Error {
   }
 }
 
-const TIMEOUT_MS = 15_000;
+/** How long to wait for Home Assistant, unless the platform says otherwise. */
+export const TIMEOUT_MS = 15_000;
 
 /** fetch that gives up after a while, says so in words, and leaves the phone's own cookies out. For text, not files. */
 export async function send(platform: Platform, url: string, init: RequestInit = {}): Promise<Response> {

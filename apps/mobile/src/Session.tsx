@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type Api, createApi } from "./api.ts";
 import { HomeAssistant } from "./homeAssistant/HomeAssistant.ts";
 import { finishLogin, forgetLogin, type Login, revokeLogin, savedLogin } from "./homeAssistant/login.ts";
@@ -21,30 +21,42 @@ const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [home, setHome] = useState<Session["home"]>();
+  /** The same, for what happens later: an answer to an old connection says nothing about a newer login. */
+  const current = useRef<Session["home"]>(undefined);
   const [refusedAt, setRefusedAt] = useState<string | null>(null);
   const queries = useQueryClient();
 
+  const change = useCallback((next: HomeAssistant | null) => {
+    current.current = next;
+    setHome(next);
+  }, []);
+
   const connect = useCallback(
-    (login: Login): HomeAssistant => {
+    (login: Login) => {
       const connection = new HomeAssistant(phone, login, () => {
+        if (current.current !== connection) return;
         // Kept if it can't be removed: the next start finds out again.
         forgetLogin(phone).catch(() => {});
         setRefusedAt(login.address);
-        setHome((now) => (now === connection ? null : now));
+        change(null);
         queries.clear();
       });
-      return connection;
+      change(connection);
     },
-    [queries],
+    [queries, change],
   );
 
   useEffect(() => {
-    savedLogin(phone).then(
-      (login) => setHome((now) => now ?? (login && connect(login))),
-      // The saved login can't be read any more, e.g. after the phone's keys changed.
-      () => setHome((now) => now ?? null),
-    );
-  }, [connect]);
+    savedLogin(phone)
+      // It can't be read any more, e.g. after the phone's keys changed.
+      .catch(() => null)
+      .then((login) => {
+        // Someone can have logged in meanwhile.
+        if (current.current !== undefined) return;
+        if (login) connect(login);
+        else change(null);
+      });
+  }, [connect, change]);
 
   const session = useMemo<Session>(
     () => ({
@@ -55,16 +67,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const login = await finishLogin(phone, answer);
         queries.clear();
         setRefusedAt(null);
-        setHome(connect(login));
+        connect(login);
       },
       logOut: async () => {
         await forgetLogin(phone);
-        setHome(null);
+        change(null);
         queries.clear();
         return home ? revokeLogin(phone, home.login) : true;
       },
     }),
-    [home, refusedAt, connect, queries],
+    [home, refusedAt, connect, change, queries],
   );
   return <SessionContext value={session}>{children}</SessionContext>;
 }

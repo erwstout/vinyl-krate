@@ -11,6 +11,7 @@ import { Cover } from "../Cover.tsx";
 import { FilterSheet } from "../FilterSheet.tsx";
 import { type Filters, filterRecords, letterOf, noFilters, type Sort, sortRecords, sorts } from "../collection.ts";
 import { count, known, isRepressing } from "../format.ts";
+import { useOpenRecord } from "../open.ts";
 import { useDiscogs, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
@@ -29,6 +30,7 @@ export function CollectionScreen() {
   const [choosing, setChoosing] = useState(false);
   const shown = useMemo(() => sortRecords(filterRecords(records ?? [], filters), sort), [records, filters, sort]);
   const filtered = Object.values(filters).flat().length;
+  const order = known(sorts[sort], filtered > 0 ? count(filtered, "filter") : null);
 
   // Settings stay in reach: the address may have changed.
   if (!records) {
@@ -51,9 +53,9 @@ export function CollectionScreen() {
             <Text variant="title" style={styles.count}>
               {count(shown.length, "record")}
             </Text>
-            <Pressable role="button" aria-label="Sort and filter" onPress={() => setChoosing(true)} hitSlop={10} style={styles.sort}>
+            <Pressable role="button" aria-label={`Sort and filter: ${order}`} onPress={() => setChoosing(true)} hitSlop={10} style={styles.sort}>
               <Text variant="small" tone="muted">
-                {known(sorts[sort], filtered > 0 ? count(filtered, "filter") : null)}
+                {order}
               </Text>
               <Icon name="down" size={15} color={color.textMuted} />
             </Pressable>
@@ -129,11 +131,6 @@ function Wall({ records, refresh }: { records: CollectionRecord[]; refresh: Refr
     />
   );
 }
-
-const useOpenRecord = () => {
-  const router = useRouter();
-  return (id: number) => router.push({ pathname: "/record/[id]", params: { id: String(id) } });
-};
 
 function Tile({ record, size }: { record: CollectionRecord; size: number }) {
   const open = useOpenRecord();

@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "rea
 import { useChecking } from "../Checking.tsx";
 import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
 import { type Artist, findArtist, listArtists } from "../artists.ts";
-import { useOpenArtist } from "../openArtist.ts";
+import { useOpenArtist, useOpenRecord } from "../open.ts";
 import { byAlbum } from "../collection.ts";
 import { Cover } from "../Cover.tsx";
 import { count, known, labelAndNumber, listed, withOriginal } from "../format.ts";
@@ -18,6 +18,9 @@ import { Screen, Section, Waiting } from "../Screen.tsx";
 const TYPING_PAUSE_MS = 700;
 const MIN_LENGTH = 2;
 const ARTIST_HEIGHT = 148;
+/** How many albums of a search in the collection to show. One letter can match thousands, and all of them are drawn. */
+const MAX_SHOWN = 50;
+const NO_RECORDS: CollectionRecord[] = [];
 
 /**
  * Searches the collection while typing, and Discogs after. Also lists what a
@@ -26,13 +29,15 @@ const ARTIST_HEIGHT = 148;
 export function SearchScreen() {
   const { barcode, from } = useLocalSearchParams<{ barcode?: string; from?: "collection" }>();
   const router = useRouter();
+  const openRecord = useOpenRecord();
   const { setChecked } = useChecking();
   const collection = useRecords();
-  const records = collection.data ?? [];
-  const artists = useMemo(() => listArtists(collection.data ?? []), [collection.data]);
+  const records = collection.data ?? NO_RECORDS;
+  const artists = useMemo(() => listArtists(records), [records]);
   const [text, setText] = useState("");
   const [query, setQuery] = useState<LookupQuery | null>(barcode ? { barcode } : null);
   const typed = text.trim();
+  const own = useMemo(() => byAlbum(searchRecords(records, typed)), [records, typed]);
 
   useEffect(() => {
     // Back to what the scan found, if that is where this started.
@@ -41,7 +46,6 @@ export function SearchScreen() {
     return () => clearTimeout(timer);
   }, [typed, barcode]);
 
-  const own = byAlbum(searchRecords(records, typed));
   // Only when looking around: someone in a store wants to know about the record.
   const artist = from === "collection" ? findArtist(artists, typed) : undefined;
   const lookup = useLookup(query);
@@ -53,10 +57,7 @@ export function SearchScreen() {
     setChecked(checked);
     router.push("/result");
   };
-  const openOwn = (found: CollectionRecord[]) =>
-    from === "collection" && found[0]
-      ? router.push({ pathname: "/record/[id]", params: { id: String(found[0].id) } })
-      : show({ recordIds: found.map(({ id }) => id) });
+  const openOwn = (found: CollectionRecord[]) => (from === "collection" && found[0] ? openRecord(found[0].id) : show({ recordIds: found.map(({ id }) => id) }));
 
   return (
     <Screen
@@ -95,9 +96,10 @@ export function SearchScreen() {
       {collection.data && typed !== "" && (
         <Section title="In your collection">
           {own.length === 0 && <Text tone="muted">Nothing that matches.</Text>}
-          {own.map((found) => (
+          {own.slice(0, MAX_SHOWN).map((found) => (
             <OwnAlbum key={found[0]?.id} records={found} onPress={() => openOwn(found)} />
           ))}
+          {own.length > MAX_SHOWN && <Text tone="muted">{`And ${own.length - MAX_SHOWN} more. Type more to find the one you mean.`}</Text>}
         </Section>
       )}
       {collection.data && query !== null && (typed !== "" || barcode) && (
@@ -155,8 +157,10 @@ function OwnAlbum({ records, onPress }: { records: CollectionRecord[]; onPress: 
 
 function FoundAlbum({ album, records, onPress }: { album: Album; records: CollectionRecord[]; onPress: () => void }) {
   const first = album.pressings[0]!;
-  const { exact, others } = findOwned(records, album);
-  const owned = exact.length + others.length > 0;
+  const owned = useMemo(() => {
+    const { exact, others } = findOwned(records, album);
+    return exact.length + others.length > 0;
+  }, [records, album]);
   const facts = known(first.year, labelAndNumber(first));
   return <Row cover={first.thumb} title={album.title} artist={album.artist} facts={facts} owned={owned} onPress={onPress} />;
 }

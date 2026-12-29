@@ -141,6 +141,36 @@ describe("requests through ingress", () => {
     expect(refused).toHaveBeenCalledOnce();
   });
 
+  it("gets another token when only the old one is refused, and keeps the login", async () => {
+    const refused = vi.fn();
+    const home = new HomeAssistant(platform, await logIn(), refused);
+    await home.fetch("/api/connection");
+    ha.state.accessTokens.clear();
+    ha.state.sessions.clear();
+    expect((await home.fetch("/api/connection")).status).toBe(200);
+
+    // Not even a new one: asking on and on would get this address banned.
+    const { add } = ha.state.accessTokens;
+    ha.state.accessTokens.add = () => ha.state.accessTokens;
+    ha.state.accessTokens.clear();
+    ha.state.sessions.clear();
+    const asked = () => ha.state.requests.filter((r) => r === "POST /auth/token").length;
+    const before = asked();
+    await expect(home.fetch("/api/connection")).rejects.toMatchObject({ problem: "unexpected" });
+    expect(asked()).toBe(before + 1);
+    expect(refused).not.toHaveBeenCalled();
+    ha.state.accessTokens.add = add;
+    expect((await home.fetch("/api/connection")).status).toBe(200);
+  });
+
+  it("stops waiting for a socket that says nothing", async () => {
+    class Silent extends EventTarget {
+      close() {}
+    }
+    const silent = testPlatform({ timeoutMs: 200, WebSocket: Silent as unknown as typeof WebSocket });
+    await expect(new HomeAssistant(silent, await logIn()).fetch("/api/connection")).rejects.toMatchObject({ problem: "unreachable" });
+  });
+
   it("keeps the login when something else refuses, such as a ban on this address", async () => {
     const login = await logIn();
     const refused = vi.fn();
