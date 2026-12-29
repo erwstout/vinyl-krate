@@ -26,6 +26,10 @@ export const typedText = (max: number) =>
 /** A million, in hundredths. */
 export const MAX_PAID_CENTS = 100_000_000;
 
+/** Characters. */
+export const MAX_CRATE = 100;
+export const MAX_NOTES = 5000;
+
 /** What someone can say about a copy they own. */
 export const copyFieldsSchema = z.object({
   recordCondition: z.enum(conditions).nullable(),
@@ -37,8 +41,8 @@ export const copyFieldsSchema = z.object({
   /** The store. */
   boughtAt: typedText(200),
   /** Where it is kept. */
-  crate: typedText(100),
-  notes: typedText(5000),
+  crate: typedText(MAX_CRATE),
+  notes: typedText(MAX_NOTES),
 });
 export type CopyFields = z.infer<typeof copyFieldsSchema>;
 

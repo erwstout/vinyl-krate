@@ -6,12 +6,14 @@ export interface ChipProps {
   label: string;
   selected?: boolean;
   onPress: () => void;
+  /** For a screen reader, when the label alone doesn't say what it is about. */
+  "aria-label"?: string;
 }
 
 /** One of several choices. */
-export function Chip({ label, selected = false, onPress }: ChipProps) {
+export function Chip({ label, selected = false, onPress, "aria-label": ariaLabel }: ChipProps) {
   return (
-    <Pressable role="button" aria-selected={selected} onPress={onPress} style={[styles.chip, selected && styles.selected]}>
+    <Pressable role="button" aria-label={ariaLabel} aria-selected={selected} onPress={onPress} style={[styles.chip, selected && styles.selected]}>
       <Text variant="label" style={selected && styles.selectedLabel}>
         {label}
       </Text>

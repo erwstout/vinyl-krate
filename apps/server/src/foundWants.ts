@@ -1,5 +1,5 @@
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
-import { Albums } from "./albums.ts";
+import { AlbumIndex } from "@vinylkrate/shared";
 import type { Conn } from "./db/client.ts";
 import { copies, releases, wants } from "./db/schema.ts";
 
@@ -17,7 +17,7 @@ export async function dropFoundWants(tx: Conn, addedIds: number[]): Promise<void
   if (wanted.length === 0) return;
   // All of them, not by ID: an import adds more than SQLite takes in one list.
   const adding = new Set(addedIds);
-  const added = new Albums((await tx.select(album).from(releases)).filter((release) => adding.has(release.id)));
+  const added = new AlbumIndex((await tx.select(album).from(releases)).filter((release) => adding.has(release.id)));
   const found = wanted.filter((want) => adding.has(want.id) || (want.anyPressing && added.has(want)));
   if (found.length === 0) return;
   await tx.delete(wants).where(

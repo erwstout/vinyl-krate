@@ -24,6 +24,8 @@ export const discogsImportSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("failed"), problem: z.string() }),
   z.object({
     status: z.literal("ready"),
+    /** This reading's ID: what is added is what the person saw. */
+    id: z.string(),
     /** All of the collection at Discogs. The next four add up to it. */
     total: z.number(),
     /** Can be added as they are. */
@@ -39,8 +41,10 @@ export const discogsImportSchema = z.discriminatedUnion("status", [
 ]);
 export type DiscogsImport = z.infer<typeof discogsImportSchema>;
 
-/** Adds what is ready, and of the choices only these. */
-export const addImportSchema = z.object({ chosen: z.array(z.number().int()).max(50_000) });
+/** Adds what is ready in this reading, and of the choices only these. */
+export const addImportSchema = z.object({ id: z.uuid(), chosen: z.array(z.number().int()).max(50_000) });
 
+/** All that was added from this reading, also when the phone asks again after a lost answer. */
 export const importedSchema = z.object({ added: z.number() });
+export type AddImport = z.infer<typeof addImportSchema>;
 export type Imported = z.infer<typeof importedSchema>;

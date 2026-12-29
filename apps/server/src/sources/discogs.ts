@@ -67,7 +67,7 @@ const collectionItem = z.object({
   date_added: opt(z.string()),
   notes: list(z.object({ field_id: z.number(), value: z.string() })),
   basic_information: z.object({
-    id: z.number(),
+    id: z.number().int().positive(),
     title: z.string(),
     year: opt(z.number()),
     master_id: opt(z.number()),
@@ -79,8 +79,9 @@ const collectionItem = z.object({
   }),
 });
 const collectionAnswer = z.object({ pagination: z.object({ pages: z.number(), items: z.number() }), releases: items(collectionItem) });
-const fieldsAnswer = z.object({ fields: items(z.object({ id: z.number(), name: z.string() })) });
-const foldersAnswer = z.object({ folders: items(z.object({ id: z.number(), name: z.string() })) });
+const named = z.object({ id: z.number(), name: z.string() });
+const fieldsAnswer = z.object({ fields: items(named) });
+const foldersAnswer = z.object({ folders: items(named) });
 
 /** One copy in someone's Discogs collection. */
 export interface CollectionItem {
@@ -136,8 +137,8 @@ export class Discogs {
   }
 
   /** Whose token this is. Throws when Discogs doesn't accept it. */
-  async username(): Promise<string> {
-    const answer = await this.get(z.object({ username: z.string() }), "/oauth/identity");
+  async username(signal?: AbortSignal): Promise<string> {
+    const answer = await this.get(z.object({ username: z.string() }), "/oauth/identity", {}, signal);
     if (!answer) throw new SourceError("Discogs didn't say whose token this is");
     return answer.username;
   }
@@ -204,8 +205,9 @@ export class Discogs {
   async collectionNames(username: string): Promise<CollectionNames> {
     const path = `/users/${encodeURIComponent(username)}/collection`;
     const [fields, folders] = await Promise.all([this.get(fieldsAnswer, `${path}/fields`), this.get(foldersAnswer, `${path}/folders`)]);
-    const byId = (named: { id: number; name: string }[] = []) => new Map(named.map(({ id, name }) => [id, name]));
-    return { fields: byId(fields?.fields), folders: byId(folders?.folders) };
+    if (!fields || !folders) throw noCollection(username);
+    const byId = (all: z.infer<typeof named>[]) => new Map(all.map(({ id, name }) => [id, name]));
+    return { fields: byId(fields.fields), folders: byId(folders.folders) };
   }
 
   /** Up to 100 copies of someone's collection, oldest first. Pages count from 1. */
@@ -213,7 +215,7 @@ export class Discogs {
     // Folder 0 is all of them.
     const path = `/users/${encodeURIComponent(username)}/collection/folders/0/releases`;
     const answer = await this.get(collectionAnswer, path, { page: String(page), per_page: "100", sort: "added", sort_order: "asc" });
-    if (!answer) throw new SourceError(`Discogs has no collection for ${username}`, 404);
+    if (!answer) throw noCollection(username);
     return {
       pages: answer.pagination.pages,
       total: answer.pagination.items,
@@ -269,9 +271,11 @@ export class Discogs {
   }
 }
 
+const noCollection = (username: string) => new SourceError(`Discogs has no collection for ${username}`, 404);
+
 /** What a pressing's own page and the collection's list both say. */
-const basics = (r: z.infer<typeof collectionItem>["basic_information"] | ReleaseAnswer) => ({
-  source: "discogs" as const,
+const basics = (r: z.infer<typeof collectionItem>["basic_information"] | ReleaseAnswer): Omit<Release, "country" | "barcodes" | "tracks" | "details"> => ({
+  source: "discogs",
   sourceId: String(r.id),
   albumId: albumId(r.master_id),
   title: r.title,

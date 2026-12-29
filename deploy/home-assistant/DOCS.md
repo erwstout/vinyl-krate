@@ -16,7 +16,7 @@ Needs Home Assistant OS with version 2026.11 or newer, and a Home Assistant addr
 
 In the app: Settings → **Import from Discogs**. It uses the token from step 4, shows what it found and adds nothing until you say so.
 
-- Records you already added here are recognized. Repeats, other pressings of an album you have, and CDs are left out unless you choose them.
+- Records you already added here are recognized. Repeats, other pressings of an album you have, CDs and records you imported and then deleted are left out unless you choose them.
 - Folders become crates. What VinylKrate has no field for, such as your rating and your own Discogs fields, goes in the notes. "Good Plus" becomes Good and "Fair" becomes Poor, with the original grade in the notes.
 - Tracks and other details follow in the background, about 55 records a minute. Covers take longer.
 - It is a copy, not a sync. Importing again later only adds what is new on Discogs.

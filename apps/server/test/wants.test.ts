@@ -155,8 +155,12 @@ describe("finding what was wanted", () => {
     const id = await want(ferry);
     await want(glasshouse);
     await send("POST", "/imports/discogs");
-    await vi.waitFor(async () => expect((await get<DiscogsImport>("/imports/discogs")).status).toBe("ready"));
-    expect(await (await send("POST", "/imports/discogs/add", { chosen: [] })).json()).toEqual({ added: 1 });
+    const state = await vi.waitFor(async () => {
+      const now = await get<DiscogsImport>("/imports/discogs");
+      if (now.status !== "ready") throw new Error(now.status);
+      return now;
+    });
+    expect(await (await send("POST", "/imports/discogs/add", { id: state.id, chosen: [] })).json()).toEqual({ added: 1 });
     expect((await records()).map((record) => record.id)).toEqual([id]);
     expect((await wants()).map(({ title }) => title)).toEqual(["Glasshouse"]);
   });

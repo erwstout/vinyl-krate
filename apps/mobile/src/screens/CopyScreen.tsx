@@ -1,4 +1,14 @@
-import { type AddRecord, type Condition, type Copy, type CopyFields, conditionNames, conditions, emptyCopy, type RecordPage } from "@vinylkrate/shared";
+import {
+  type AddRecord,
+  type Condition,
+  type Copy,
+  type CopyFields,
+  conditionNames,
+  conditions,
+  emptyCopy,
+  MAX_NOTES,
+  type RecordPage,
+} from "@vinylkrate/shared";
 import { Button, Chip, color, space, Text, TextField } from "@vinylkrate/ui";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { randomUUID } from "expo-crypto";
@@ -149,7 +159,7 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
           </View>
         )}
       </View>
-      <TextField label="Notes" value={fields.notes ?? ""} onChangeText={(notes) => set({ notes })} multiline maxLength={5000} />
+      <TextField label="Notes" value={fields.notes ?? ""} onChangeText={(notes) => set({ notes })} multiline maxLength={MAX_NOTES} />
       {onDelete && <Button label="Delete this copy" variant="quiet" disabled={saving} onPress={onDelete} />}
     </Form>
   );
