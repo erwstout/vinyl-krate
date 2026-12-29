@@ -55,7 +55,7 @@ export function collectionRoutes({ database: { db }, lookups, covers, onRecordAd
     })
     .get("/covers/:name", async (c) => {
       const cover = await covers.read(c.req.param("name"));
-      if (!cover) return c.json({ error: "Not found" } satisfies ApiErrorBody, 404);
+      if (!cover) return c.json({ error: "This cover isn't there any more" } satisfies ApiErrorBody, 404);
       c.header("Content-Type", "image/jpeg");
       // A name never gets other bytes.
       c.header("Cache-Control", "private, max-age=31536000, immutable");
