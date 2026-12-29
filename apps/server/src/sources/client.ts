@@ -10,6 +10,8 @@ export const USER_AGENT = `VinylKrate/${version} (+https://github.com/erwstout/v
 const TIMEOUT_MS = 6_000;
 /** For one that nobody is waiting for. */
 const BACKGROUND_TIMEOUT_MS = 30_000;
+/** Told to wait longer than this, it is better to try again another time. */
+const MAX_WAIT_MS = 5 * 60_000;
 /** The largest real answers are a few hundred kilobytes. */
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 
@@ -35,7 +37,7 @@ interface ClientConfig extends SourceOptions {
   name: string;
   minIntervalMs: number;
   headers?: Record<string, string>;
-  /** How often to try again when the source says it is too busy (503). */
+  /** How often to try again when the source says it is too busy (503), or how long to wait (429). */
   retries?: number;
 }
 
@@ -64,6 +66,12 @@ export class SourceClient {
       await res.body?.cancel();
       if (res.status === 404) return null;
       if (res.status === 503 && attempt < retries) continue;
+      const wait = Number(res.headers.get("Retry-After")) * 1000;
+      // Not for someone who is waiting: they hear it is busy.
+      if (res.status === 429 && attempt < retries && !signal && wait > 0 && wait <= MAX_WAIT_MS) {
+        this.nextCall = Math.max(this.nextCall, Date.now() + wait);
+        continue;
+      }
       if (res.status === 429 || res.status === 503) throw this.tooBusy(res.status);
       throw new SourceError(`${name} answered with an error (${res.status})`, res.status);
     }

@@ -16,14 +16,14 @@ const MARLA = "bbbbbbbb-0000-4000-8000-000000000000";
 const jpeg = (last: number) => new Response(new Uint8Array([0xff, 0xd8, 0xff, last]));
 
 const link = (type: string, resource: string, ended = false) => ({ type, ended, url: { resource } });
-const commons = (width: number, extmetadata: object = {}) => ({
+const commons = (extmetadata: object = {}) => ({
   query: {
     pages: [
       {
         title: "File:Marla Quist 1975.jpg",
         imageinfo: [
           {
-            thumburl: `https://upload.wikimedia.org/thumb/${width}px-Marla.jpg`,
+            thumburl: "https://thumb.wikimedia.org/thumb/1280px-Marla.jpg?utm_source=commons.wikimedia.org",
             descriptionurl: "https://commons.wikimedia.org/wiki/File:Marla_Quist_1975.jpg",
             extmetadata,
           },
@@ -44,8 +44,7 @@ const answers = {
   "discogs.com/master/70": { relations: [{ release_group: { id: ALBUM } }] },
   [`/ws/2/release-group/${ALBUM}`]: { "artist-credit": [{ name: "Marla Quist", artist: { id: MARLA } }] },
   [`/ws/2/artist/${MARLA}`]: { relations: [link("image", "https://commons.wikimedia.org/wiki/File:Marla_Quist_1975.jpg")] },
-  "iiurlwidth=1280": commons(1280, credit),
-  "iiurlwidth=500": commons(500, credit),
+  "iiurlwidth=1280": commons(credit),
   "/1280px-Marla.jpg": jpeg(1),
   "/500px-Marla.jpg": jpeg(2),
 };
@@ -121,20 +120,20 @@ describe("finding an artist's photo", () => {
     await own("Marla Quist");
     await photos.run();
     expect((await photos.list()).photos).toHaveLength(1);
-    expect(calls.flatMap(({ url }) => url.searchParams.get("titles") ?? [])).toEqual(["File:Marla Quist 1975.jpg", "File:Marla Quist 1975.jpg"]);
+    expect(calls.flatMap(({ url }) => url.searchParams.get("titles") ?? [])).toEqual(["File:Marla Quist 1975.jpg"]);
   });
 
-  it("takes Wikidata's photo when MusicBrainz' own isn't a JPEG", async () => {
+  it("takes Wikidata's photo when MusicBrainz' own isn't a picture it can keep", async () => {
     const { photos, own } = await finder({
-      "titles=File:Marla.png&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1280": {
+      "titles=File:Marla.svg&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1280": {
         query: {
-          pages: [{ imageinfo: [{ thumburl: "https://upload.wikimedia.org/a.png", descriptionurl: "https://commons.wikimedia.org/wiki/File:Marla.png" }] }],
+          pages: [{ imageinfo: [{ thumburl: "https://upload.wikimedia.org/a.svg", descriptionurl: "https://commons.wikimedia.org/wiki/File:Marla.svg" }] }],
         },
       },
-      "/a.png": new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
+      "/a.svg": new Response("<svg>"),
       ...answers,
       [`/ws/2/artist/${MARLA}`]: {
-        relations: [link("image", "https://commons.wikimedia.org/wiki/File:Marla.png"), link("wikidata", "https://www.wikidata.org/wiki/Q42")],
+        relations: [link("image", "https://commons.wikimedia.org/wiki/File:Marla.svg"), link("wikidata", "https://www.wikidata.org/wiki/Q42")],
       },
       "entity=Q42": { claims: { P18: [{ mainsnak: { datavalue: { value: "Marla Quist 1975.jpg" } } }] } },
     });
@@ -173,6 +172,44 @@ describe("finding an artist's photo", () => {
     for (let i = 0; i < 10; i++) await down.own(`Artist ${i}`);
     await down.photos.run();
     expect(down.calls).toHaveLength(3);
+  });
+
+  it("recognizes someone by several albums with one name, unless those are by different people", async () => {
+    const OTHER = "cccccccc-0000-4000-8000-000000000000";
+    for (const [second, found] of [
+      [MARLA, 1],
+      [OTHER, 0],
+    ] as const) {
+      const album = (id: string, artist: string) => ({ id, title: "Night Ferry", "artist-credit": [{ name: "Marla Quist", artist: { id: artist } }] });
+      const { photos, own } = await finder({
+        ...answers,
+        "/ws/2/release-group?": { "release-groups": [album(ALBUM, MARLA), album(OTHER, second)] },
+      });
+      await own("Marla Quist", { source: "manual", sourceId: null, albumId: null });
+      await photos.run();
+      expect((await photos.list()).photos).toHaveLength(found);
+    }
+  });
+
+  it("keeps a PNG as one", async () => {
+    const png = new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+    const { photos, own, store, database } = await finder({ ...answers, "/1280px-Marla.jpg": png, "/500px-Marla.jpg": png });
+    await own("Marla Quist");
+    await photos.run();
+    const path = (await photos.list()).photos[0]!.photo;
+    expect(path).toMatch(/\.png$/);
+    const app = await testApp({ database, photos, photoStore: store, homeAssistant: false });
+    expect((await app.request(path)).headers.get("content-type")).toBe("image/png");
+  });
+
+  it("waits as long as Wikimedia asks", async () => {
+    let asked = 0;
+    const busy = () => (++asked === 1 ? new Response("Too many", { status: 429, headers: { "Retry-After": "0.05" } }) : commons(credit));
+    const { photos, own } = await finder({ ...answers, "iiurlwidth=1280": busy });
+    await own("Marla Quist");
+    await photos.run();
+    expect(asked).toBe(2);
+    expect((await photos.list()).photos).toHaveLength(1);
   });
 
   it("looks once for one artist, first for who has the most records, and never for compilations or wants", async () => {

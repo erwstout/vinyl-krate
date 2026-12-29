@@ -1,7 +1,7 @@
 import { type ArtistPhotos, artistKey, isSomeone } from "@vinylkrate/shared";
 import { eq, exists, inArray } from "drizzle-orm";
 import { oneAtATime } from "./background.ts";
-import { type CoverStore, coverSubjects, downloadJpeg } from "./covers.ts";
+import { type CoverStore, coverSubjects, downloadPicture } from "./covers.ts";
 import type { Db } from "./db/client.ts";
 import { artists, copies, releases } from "./db/schema.ts";
 import { errorMessage } from "./errors.ts";
@@ -129,16 +129,18 @@ export class PhotoFinder {
   }
 
   private async find(records: Release[]): Promise<Found | null> {
+    const { store, wikimedia, fetch } = this.options;
+    const download = (url: string) => downloadPicture(url, { from: "Wikimedia", maxBytes: MAX_BYTES, png: true, fetch });
     const artist = await this.identify(records);
     if (!artist) return null;
     for await (const name of this.photoNames(artist)) {
-      const large = await this.download(name, 1280);
-      // Not a JPEG, or deleted. There can be another.
+      const found = await wikimedia.photo(name);
+      const large = found && (await download(found.url));
+      // Not a photo, or deleted. There can be another.
       if (!large) continue;
-      const small = await this.download(name, 500);
-      const { store } = this.options;
-      const photo = await store.save(large.bytes);
-      return { photo, thumb: small ? await store.save(small.bytes) : photo, credit: large.credit };
+      const small = found.thumbUrl === found.url ? null : await download(found.thumbUrl);
+      const photo = await store.save(large);
+      return { photo, thumb: small ? await store.save(small) : photo, credit: found.credit };
     }
     return null;
   }
@@ -151,6 +153,9 @@ export class PhotoFinder {
         const artist = await musicBrainz.artistOf(subject);
         if (artist) return artist;
       }
+      // Several albums with one name can still all be theirs.
+      const artist = await musicBrainz.artistOfAlbum(record.artist, record.title);
+      if (artist) return artist;
     }
     return null;
   }
@@ -163,12 +168,6 @@ export class PhotoFinder {
     yield* chosen;
     const other = wikidataId && (await wikimedia.photoOf(wikidataId));
     if (other && !chosen.includes(other)) yield other;
-  }
-
-  private async download(name: string, width: 500 | 1280) {
-    const photo = await this.options.wikimedia.photo(name, width);
-    const bytes = photo && (await downloadJpeg(photo.url, { from: "Wikimedia", maxBytes: MAX_BYTES, fetch: this.options.fetch }));
-    return bytes ? { bytes, credit: photo.credit } : null;
   }
 
   private async removeUnused(): Promise<void> {

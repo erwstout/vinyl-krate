@@ -3,13 +3,14 @@ import { items, opt, SourceClient, type SourceOptions } from "./client.ts";
 
 const COMMONS = "https://commons.wikimedia.org";
 const WIKIDATA = "https://www.wikidata.org";
-/** Where both keep their pictures. */
-const FILES = "https://upload.wikimedia.org/";
-/** Wikimedia asks for one call at a time, without a number. This is slower than that. */
-const MIN_INTERVAL_MS = 1000;
+/** Wikimedia allows apps without an account a few hundred calls an hour. */
+const MIN_INTERVAL_MS = 5000;
+/** When that was too many after all, it says how long to wait. */
+const RETRIES = 5;
 
-/** The widths that are downloaded. Wikimedia only makes some, and these are two of them. */
-export type PhotoWidth = 500 | 1280;
+/** The widths to download. Wikimedia only makes some, and these are two of them. */
+const LARGE = 1280;
+const SMALL = 500;
 
 const value = opt(z.object({ value: z.coerce.string() }));
 const imageAnswer = z.object({
@@ -39,8 +40,9 @@ const claimsAnswer = z.union([
 ]);
 
 export interface CommonsPhoto {
-  /** Where to download it. */
+  /** Where to download it, large and small. The same for a photo that is small itself. */
   url: string;
+  thumbUrl: string;
   credit: PhotoCredit;
 }
 
@@ -49,7 +51,7 @@ export class Wikimedia {
   private readonly client: SourceClient;
 
   constructor(options: SourceOptions = {}) {
-    this.client = new SourceClient({ name: "Wikimedia", minIntervalMs: MIN_INTERVAL_MS, ...options, retries: 2 });
+    this.client = new SourceClient({ name: "Wikimedia", minIntervalMs: MIN_INTERVAL_MS, ...options, retries: RETRIES });
   }
 
   /** The name of the photo Wikidata has for someone, or null. */
@@ -60,22 +62,25 @@ export class Wikimedia {
   }
 
   /** A photo by its name on Commons. Null when it isn't there any more. */
-  async photo(name: string, width: PhotoWidth): Promise<CommonsPhoto | null> {
+  async photo(name: string): Promise<CommonsPhoto | null> {
     const answer = await this.get(imageAnswer, COMMONS, {
       action: "query",
       redirects: "1",
       titles: `File:${name}`,
       prop: "imageinfo",
       iiprop: "url|extmetadata",
-      iiurlwidth: String(width),
+      iiurlwidth: String(LARGE),
       iiextmetadatafilter: "Artist|LicenseShortName|LicenseUrl",
       iiextmetadatalanguage: "en",
     });
     const info = answer?.query.pages[0]?.imageinfo?.[0];
-    if (!info?.thumburl?.startsWith(FILES) || !info.descriptionurl.startsWith(`${COMMONS}/`)) return null;
+    const url = info?.thumburl;
+    // Photos are on several of its servers.
+    if (!info || !url || !/^https:\/\/\w+\.wikimedia\.org\//.test(url) || !info.descriptionurl.startsWith(`${COMMONS}/`)) return null;
     const { Artist: author, LicenseShortName: license, LicenseUrl: licenseUrl } = info.extmetadata ?? {};
     return {
-      url: info.thumburl,
+      url,
+      thumbUrl: url.replace(`/${LARGE}px-`, `/${SMALL}px-`),
       credit: {
         author: textOf(author?.value),
         license: textOf(license?.value),

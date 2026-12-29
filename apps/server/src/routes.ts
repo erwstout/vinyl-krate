@@ -64,7 +64,7 @@ export function collectionRoutes({ database: { db }, lookups, covers, onRecordAd
 async function storedPicture(c: Context, store: CoverStore, name: string) {
   const picture = await store.read(name);
   if (!picture) return c.json({ error: "Not found" } satisfies ApiErrorBody, 404);
-  c.header("Content-Type", "image/jpeg");
+  c.header("Content-Type", name.endsWith(".png") ? "image/png" : "image/jpeg");
   // A name never gets other bytes.
   c.header("Cache-Control", "private, max-age=31536000, immutable");
   return c.body(picture);

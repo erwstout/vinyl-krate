@@ -12,7 +12,7 @@ export const COVER_ART_ARCHIVE = "https://coverartarchive.org";
 
 /** Checked, because IDs go into the Cover Art Archive's addresses. */
 const mbid = sourceIdSchemas.musicbrainz;
-const artistCredit = list(z.object({ name: z.string(), joinphrase: opt(z.string()) }));
+const artistCredit = list(z.object({ name: z.string(), joinphrase: opt(z.string()), artist: opt(z.object({ id: mbid })) }));
 const labelInfo = list(z.object({ "catalog-number": opt(z.string()), label: opt(z.object({ name: z.string() })) }));
 const release = z.object({
   id: mbid,
@@ -45,7 +45,7 @@ const urlAnswer = z.object({
   relations: items(z.object({ release: opt(z.object({ id: mbid })), release_group: opt(z.object({ id: mbid })) })),
 });
 
-const creditsAnswer = z.object({ "artist-credit": list(z.object({ artist: opt(z.object({ id: mbid })) })) });
+const creditsAnswer = z.object({ "artist-credit": artistCredit });
 const linksAnswer = z.object({ relations: items(z.object({ type: z.string(), ended: opt(z.boolean()), url: z.object({ resource: z.string() }) })) });
 /** Stands for "Various Artists". */
 const VARIOUS = "89ad4ac3-39f7-470e-963a-56509c546377";
@@ -135,12 +135,23 @@ export class MusicBrainz {
 
   /** The album with exactly this artist and title. Null when there are several: the wrong cover is worse than none. */
   async album(artist: string, title: string): Promise<CoverSubject | null> {
-    const answer = await this.get(groupsAnswer, "release-group", { query: `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`, limit: "25" });
-    const key = albumKey({ artist, title });
-    const named = (answer?.["release-groups"] ?? []).filter((g) => albumKey({ artist: artistOf(g["artist-credit"]), title: g.title }) === key);
+    const named = await this.albumsNamed(artist, title);
     // A single often has its album's name.
     const [only, another] = named.length > 1 ? named.filter((g) => g["primary-type"] === "Album") : named;
     return only && !another ? { type: "release-group", id: only.id } : null;
+  }
+
+  /** The ID of who made an album with exactly this artist and title. Null when several artists with this name did. */
+  async artistOfAlbum(artist: string, title: string): Promise<string | null> {
+    const ids = new Set((await this.albumsNamed(artist, title)).map((g) => g["artist-credit"][0]?.artist?.id));
+    const [only] = ids;
+    return ids.size === 1 && only ? only : null;
+  }
+
+  private async albumsNamed(artist: string, title: string): Promise<z.infer<typeof group>[]> {
+    const answer = await this.get(groupsAnswer, "release-group", { query: `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`, limit: "25" });
+    const key = albumKey({ artist, title });
+    return (answer?.["release-groups"] ?? []).filter((g) => albumKey({ artist: artistOf(g["artist-credit"]), title: g.title }) === key);
   }
 
   private async search(query: string, signal?: AbortSignal): Promise<Pressing[]> {

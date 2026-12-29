@@ -15,14 +15,19 @@ import { readBytes, TooLargeError } from "./sources/readBytes.ts";
 import { HOUR } from "./time.ts";
 
 /** Stored names are content hashes, so a name never points at changed bytes. */
-const NAME = /^[a-f0-9]{32}\.jpg$/;
+const NAME = /^[a-f0-9]{32}\.(jpg|png)$/;
 /** By width in pixels. Real ones are about a tenth of this. */
 const MAX_BYTES = { 1200: 10 * 1024 * 1024, 500: 3 * 1024 * 1024 } as const;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 
-const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+/** What kind of picture it is by its first bytes, or null for anything else. */
+function kindOf(bytes: Uint8Array): "jpg" | "png" | null {
+  const starts = (...first: number[]) => first.every((byte, i) => bytes[i] === byte);
+  if (starts(0xff, 0xd8, 0xff)) return "jpg";
+  return starts(0x89, 0x50, 0x4e, 0x47) ? "png" : null;
+}
 
-/** Covers or artist photos on disk. Always JPEG, which is what the Cover Art Archive's smaller sizes and nearly all photos are. */
+/** Covers or artist photos on disk. Covers are always JPEG, which is what the Cover Art Archive's smaller sizes are. Some photos are PNG. */
 export class CoverStore {
   private readonly dir: string;
 
@@ -33,7 +38,7 @@ export class CoverStore {
 
   /** Saves the bytes and returns the stored name. Same bytes, same name. */
   async save(bytes: Uint8Array): Promise<string> {
-    const name = `${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}.jpg`;
+    const name = `${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}.${kindOf(bytes) ?? "jpg"}`;
     // Under a temporary name first, so a crash never leaves half a cover.
     const temporary = join(this.dir, `${randomUUID()}.tmp`);
     try {
@@ -144,7 +149,7 @@ export class CoverFinder {
   /** The front cover, or null when there is none. */
   private download({ type, id }: CoverSubject, size: 500 | 1200): Promise<Uint8Array | null> {
     const url = `${COVER_ART_ARCHIVE}/${type}/${id}/front-${size}`;
-    return downloadJpeg(url, { from: "The Cover Art Archive", maxBytes: MAX_BYTES[size], fetch: this.options.fetch });
+    return downloadPicture(url, { from: "The Cover Art Archive", maxBytes: MAX_BYTES[size], fetch: this.options.fetch });
   }
 
   private async removeUnused(): Promise<void> {
@@ -181,16 +186,17 @@ export async function* coverSubjects(
   if (album) yield album;
 }
 
-/** A picture to keep, or null when it isn't there or isn't a JPEG. Throws a SourceError when another try could work. */
-export async function downloadJpeg(
+/** A picture to keep, or null when it isn't there or isn't a JPEG (or a PNG, with `png`). Throws a SourceError when another try could work. */
+export async function downloadPicture(
   url: string,
-  { from, maxBytes, fetch: fetchImpl = fetch }: { from: string; maxBytes: number; fetch?: typeof fetch },
+  { from, maxBytes, png = false, fetch: fetchImpl = fetch }: { from: string; maxBytes: number; png?: boolean; fetch?: typeof fetch },
 ): Promise<Uint8Array | null> {
   try {
     const res = await fetchImpl(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (res.ok) {
       const bytes = await readBytes(res, maxBytes);
-      return isJpeg(bytes) ? bytes : null;
+      const kind = kindOf(bytes);
+      return kind === "jpg" || (png && kind === "png") ? bytes : null;
     }
     await res.body?.cancel();
     // Not there, or taken down. Asking again wouldn't change that.
