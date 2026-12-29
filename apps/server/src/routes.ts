@@ -1,4 +1,5 @@
 import {
+  addImportSchema,
   addRecordSchema,
   type ApiErrorBody,
   copyFieldsSchema,
@@ -64,7 +65,7 @@ export function collectionRoutes({ database: { db }, lookups, covers, onRecordAd
 }
 
 /** Searching the outside sources, and the Discogs token that needs. */
-export function lookupRoutes({ lookups }: AppOptions) {
+export function lookupRoutes({ lookups, importer }: AppOptions) {
   return new Hono<Env>()
     .get("/lookups", queryParams(lookupQuerySchema), async (c) => {
       const query = c.req.valid("query");
@@ -76,9 +77,23 @@ export function lookupRoutes({ lookups }: AppOptions) {
       return c.json(await lookups.pressings(source, album, whileWaiting(c)));
     })
     .get("/settings/discogs", async (c) => c.json(await lookups.discogsStatus()))
-    .put("/settings/discogs", jsonBody(discogsTokenSchema), async (c) => c.json(await lookups.saveDiscogsToken(c.req.valid("json").token)))
+    .put("/settings/discogs", jsonBody(discogsTokenSchema), async (c) => {
+      const status = await lookups.saveDiscogsToken(c.req.valid("json").token);
+      // It can be someone else's.
+      importer.forget();
+      return c.json(status);
+    })
     .delete("/settings/discogs", async (c) => {
       await lookups.removeDiscogsToken();
+      importer.forget();
       return c.body(null, 204);
     });
+}
+
+/** Copying the owner's Discogs collection: read it, show what would happen, add it. */
+export function importRoutes({ importer }: AppOptions) {
+  return new Hono<Env>()
+    .get("/imports/discogs", async (c) => c.json(await importer.state()))
+    .post("/imports/discogs", async (c) => c.json(await importer.start()))
+    .post("/imports/discogs/add", jsonBody(addImportSchema), async (c) => c.json(await importer.add(c.req.valid("json"))));
 }

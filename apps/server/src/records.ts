@@ -20,12 +20,12 @@ const oldestFirst = [asc(copies.addedAt), asc(sql`${copies}.rowid`)];
 
 const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` : null);
 
-const toCopy = ({ releaseId: _releaseId, ...copy }: CopyRow): Copy => copy;
+const toCopy = ({ releaseId: _releaseId, discogsInstanceId: _discogsInstanceId, ...copy }: CopyRow): Copy => copy;
 
 function toRecord(row: ReleaseRow, rows: CopyRow[]): CollectionRecord {
-  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color } = row;
+  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, detailsPending } = row;
   return {
-    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color },
+    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, detailsPending },
     cover: coverUrl(row.cover),
     thumb: coverUrl(row.thumb),
     coverPending: row.coverCheckedAt === null && rows.some(({ addedAt }) => Date.now() - Date.parse(addedAt) < COVER_SEARCH),

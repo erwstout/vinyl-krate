@@ -4,6 +4,8 @@ import { Backups } from "./backups.ts";
 import { type Config, loadConfig } from "./config.ts";
 import { CoverFinder, CoverStore } from "./covers.ts";
 import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
+import { DetailsFinder } from "./details.ts";
+import { DiscogsImporter } from "./discogsImport.ts";
 import { fromNewerVersion, openDatabase, runMigrations } from "./db/client.ts";
 import { errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
@@ -44,11 +46,22 @@ const lookups = new Lookups(database.db);
 const covers = new CoverStore(config.coversDir);
 const coverFinder = new CoverFinder({ db: database.db, store: covers, musicBrainz: lookups.musicBrainz });
 coverFinder.start();
+const detailsFinder = new DetailsFinder({ db: database.db, lookups, onFound: () => void coverFinder.run() });
+detailsFinder.start();
+const importer = new DiscogsImporter({
+  db: database.db,
+  lookups,
+  onAdded: () => {
+    void detailsFinder.run();
+    void coverFinder.run();
+  },
+});
 
 const app = createApp({
   database,
   lookups,
   covers,
+  importer,
   onRecordAdded: () => void coverFinder.run(),
   assetsDir: config.assetsDir,
   homeAssistant: config.homeAssistant,
@@ -66,6 +79,7 @@ function shutdown(signal: string) {
   log.info(`${signal} received, shutting down`);
   backups.stop();
   coverFinder.stop();
+  detailsFinder.stop();
   server.close(() => {
     database.close();
     process.exit(0);

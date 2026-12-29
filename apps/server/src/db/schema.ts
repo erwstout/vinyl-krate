@@ -38,6 +38,8 @@ export const releases = sqliteTable(
     color: text("color"),
     /** When looking for a cover last came to an answer, found or not. Null: still to do. */
     coverCheckedAt: text("cover_checked_at"),
+    /** Imported with only the basics: the rest is still to be looked up. */
+    detailsPending: integer("details_pending", { mode: "boolean" }).notNull().default(false),
     fetchedAt: text("fetched_at").notNull().default(now),
   },
   (t) => [uniqueIndex("releases_source_idx").on(t.source, t.sourceId)],
@@ -61,6 +63,8 @@ export const copies = sqliteTable(
     crate: text("crate"),
     notes: text("notes"),
     addedAt: text("added_at").notNull().default(now),
+    /** Which copy in the owner's Discogs collection this was imported from, so importing again doesn't add it twice. */
+    discogsInstanceId: integer("discogs_instance_id"),
   },
-  (t) => [index("copies_release_idx").on(t.releaseId)],
+  (t) => [index("copies_release_idx").on(t.releaseId), uniqueIndex("copies_discogs_instance_idx").on(t.discogsInstanceId)],
 );
