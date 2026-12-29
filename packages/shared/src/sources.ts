@@ -15,6 +15,13 @@ export const sourceIdSchemas = {
   musicbrainz: z.guid(),
 } satisfies Record<LookupSource, z.ZodType>;
 
+/** Which pressing, for one that a lookup found. */
+export const foundPressingSchema = z.discriminatedUnion("source", [
+  z.object({ source: z.literal("discogs"), sourceId: sourceIdSchemas.discogs }),
+  z.object({ source: z.literal("musicbrainz"), sourceId: sourceIdSchemas.musicbrainz }),
+]);
+export type FoundPressing = z.infer<typeof foundPressingSchema>;
+
 /** What is known about a pressing, whether it was just found or is in the collection. */
 export const pressingFactsSchema = z.object({
   /** The source's ID for the album, shared by all its pressings. */

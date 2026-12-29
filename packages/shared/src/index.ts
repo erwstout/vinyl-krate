@@ -8,4 +8,5 @@ export * from "./lookups.ts";
 export * from "./matching.ts";
 export * from "./records.ts";
 export * from "./sources.ts";
+export * from "./wants.ts";
 export * from "./zod.ts";

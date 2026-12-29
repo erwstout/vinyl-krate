@@ -20,6 +20,9 @@ const shapes = {
     <Rect key="large" x={3.5} y={3.5} width={10} height={10} rx={1} />,
     <Path key="small" d="M17 3.5h3.5V8H17zM17 11.5h3.5V16H17zM3.5 17H8v3.5H3.5zM11.5 17H16v3.5h-4.5z" />,
   ],
+  /** A record in a crate. */
+  crate: <Path d="M5 11a7 7 0 0 1 14 0M3 11h5l4 5 4-5h5v9H3z" />,
+  bookmark: <Path d="M6 3.5h12V21l-6-4.5L6 21z" />,
   list: <Path d="M9 6h12M9 12h12M9 18h12M3.5 6h1.5M3.5 12h1.5M3.5 18h1.5" />,
 } satisfies Record<string, ReactNode>;
 
