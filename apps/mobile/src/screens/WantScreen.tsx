@@ -1,13 +1,13 @@
-import { MAX_PAID_CENTS, type Want } from "@vinylkrate/shared";
+import type { Pressing, Want } from "@vinylkrate/shared";
 import { Button, Chip, space, Text, TextField } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Cover } from "../Cover.tsx";
-import { formatPrice, known, labelAndNumber, parsePrice, withOriginal } from "../format.ts";
+import { Alert, StyleSheet, View } from "react-native";
+import { Form, usePrice } from "../Form.tsx";
+import { PressingList } from "../PressingList.tsx";
 import { useDeleteWant, useUpdateWant, useWants } from "../queries.ts";
 import { Screen, Waiting } from "../Screen.tsx";
-import { pressingFacts } from "../wantlist.ts";
+import { toAlbum } from "../wantlist.ts";
 
 /** What someone is looking for exactly. */
 export function WantScreen() {
@@ -32,77 +32,43 @@ function WantForm({ want }: { want: Want }) {
   const update = useUpdateWant();
   const remove = useDeleteWant();
   const [anyPressing, setAnyPressing] = useState(want.anyPressing);
-  const [price, setPrice] = useState(formatPrice(want.maxCents));
-  const [priceError, setPriceError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Pressing>(want);
+  const price = usePrice(want.maxCents);
   const [notes, setNotes] = useState(want.notes ?? "");
   const { id, title, artist } = want;
   const saving = update.isPending || remove.isPending;
-  const error = update.error ?? remove.error;
 
   const save = () => {
-    const maxCents = parsePrice(price);
-    if (maxCents === undefined) return setPriceError("Only a number, such as 24.50");
-    if (maxCents !== null && maxCents > MAX_PAID_CENTS) return setPriceError("That is more than VinylKrate can keep");
-    update.mutate({ id, fields: { anyPressing, maxCents, notes } }, { onSuccess: () => router.back() });
+    const maxCents = price.read();
+    if (maxCents === undefined) return;
+    const { source, sourceId } = picked;
+    const pressing = anyPressing || sourceId === want.sourceId ? undefined : { source, sourceId };
+    update.mutate({ id, fields: { anyPressing, maxCents, notes, pressing } }, { onSuccess: () => router.back() });
   };
+  const confirm = () =>
+    Alert.alert("Remove from your wantlist?", "What you filled in here goes with it.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => remove.mutate(id, { onSuccess: () => router.back() }) },
+    ]);
 
   return (
-    <Screen
-      header={
-        <View style={styles.header}>
-          <Button label="Cancel" variant="quiet" onPress={() => router.back()} style={styles.headerButton} />
-          <Button label="Save" busy={saving} onPress={save} style={styles.headerButton} />
-        </View>
-      }
-    >
-      {error && (
-        <Text tone="danger" role="alert">
-          {error.message}
-        </Text>
-      )}
-      <View style={styles.about}>
-        <Cover source={want.thumb} title={title} artist={artist} size={112} />
-        <View style={styles.aboutText}>
-          <Text variant="title" style={styles.title} numberOfLines={3}>
-            {title}
-          </Text>
-          <Text tone="muted">{artist}</Text>
-        </View>
-      </View>
+    <Form about={{ title, artist, cover: want.thumb }} heading={title} lines={[artist]} saving={saving} error={update.error ?? remove.error} onSave={save}>
+      <TextField label="Pay up to" {...price.field} />
+      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={500} />
       <View style={styles.field}>
         <Text variant="label">Looking for</Text>
         <View style={styles.chips}>
           <Chip label="Any pressing" selected={anyPressing} onPress={() => setAnyPressing(true)} />
-          <Chip label="Only this one" selected={!anyPressing} onPress={() => setAnyPressing(false)} />
+          <Chip label="One pressing" selected={!anyPressing} onPress={() => setAnyPressing(false)} />
         </View>
-        {!anyPressing && (
-          <Text variant="small" tone="muted">
-            {withOriginal(known(pressingFacts(want), labelAndNumber(want)), want) || "Nothing more is known about this pressing."}
-          </Text>
-        )}
+        {!anyPressing && <PressingList album={toAlbum(want)} all picked={picked} onPick={setPicked} />}
       </View>
-      <TextField
-        label="Pay up to"
-        value={price}
-        error={priceError}
-        inputMode="decimal"
-        onChangeText={(text) => {
-          setPrice(text);
-          setPriceError(null);
-        }}
-      />
-      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={500} />
-      <Button label="Remove from wantlist" variant="quiet" disabled={saving} onPress={() => remove.mutate(id, { onSuccess: () => router.back() })} />
-    </Screen>
+      <Button label="Remove from wantlist" variant="quiet" disabled={saving} onPress={confirm} />
+    </Form>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", justifyContent: "space-between" },
-  headerButton: { minHeight: 44, minWidth: 88 },
-  about: { flexDirection: "row", alignItems: "flex-end", gap: 16 },
-  aboutText: { flex: 1 },
-  title: { fontSize: 30, lineHeight: 34 },
-  field: { gap: space.s },
+  field: { gap: space.m },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

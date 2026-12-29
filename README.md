@@ -28,7 +28,7 @@ You need Home Assistant OS 2026.11 or newer, reachable at an `https://` address 
 
 ## Where the details come from
 
-The collection is in your own database. [Discogs](https://www.discogs.com) is where the server looks things up, and [MusicBrainz](https://musicbrainz.org) stands in when Discogs has nothing or can't be reached. Details are saved once, when you add a record.
+The collection is in your own database. [Discogs](https://www.discogs.com) is where the server looks things up, and [MusicBrainz](https://musicbrainz.org) stands in when Discogs has nothing or can't be reached. Details are saved once, when you add a record, or in the background soon after an import.
 
 In the background, the server then asks the same source when the album first came out, so a repressing shows both years. Records typed in by hand have no original year.
 

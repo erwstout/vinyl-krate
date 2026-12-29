@@ -10,7 +10,7 @@ import { choosePressing } from "../choosePressing.ts";
 import { type Checked, verdictOn } from "../ownership.ts";
 import { useAddWant, useRecords, useWants } from "../queries.ts";
 import { useBackToTabs, Waiting } from "../Screen.tsx";
-import { wantFor } from "../wantlist.ts";
+import { wantStatus } from "../wantlist.ts";
 
 /** Orange: you own it. White: you don't. Readable at arm's length. */
 export function ResultScreen() {
@@ -28,7 +28,7 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
   const close = useBackToTabs();
   const { setChosen } = useChecking();
   const { width } = useWindowDimensions();
-  const { data: wants } = useWants();
+  const { data: wants, isPending: loadingWants } = useWants();
   const addWant = useAddWant();
   const verdict = verdictOn(checked, records);
   if (!verdict) return <Redirect href="/" />;
@@ -39,7 +39,7 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
   const cover = mine?.cover ?? album?.pressings.find((pressing) => pressing.cover)?.cover ?? null;
 
   // Unknown while loading, or when it couldn't: better silent than wrong.
-  const wanted = album && wants && wantFor(album, wants) !== undefined;
+  const wanted = "album" in checked && wants ? wantStatus(checked, wants) : null;
   const showWantlist = () => {
     close();
     router.navigate("/wantlist");
@@ -78,7 +78,7 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
             {artist}
           </Text>
         </View>
-        <Text style={styles.ink}>{[text, !mine && wants && (wanted ? "It’s on your wantlist." : "It isn’t on your wantlist.")].filter(Boolean).join(" ")}</Text>
+        <Text style={styles.ink}>{[text, (!mine || wanted?.listed) && wanted?.text].filter(Boolean).join(" ")}</Text>
         {addWant.error && (
           <Text variant="label" style={styles.ink} role="alert">
             {addWant.error.message}
@@ -101,12 +101,12 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
           </>
         ) : (
           <>
-            <Button label="Add to collection" icon="plus" variant="dark" onPress={add} />
+            <Button label="Add to collection" icon="plus" variant="dark" disabled={addWant.isPending} onPress={add} />
             <View style={styles.pair}>
-              {wanted ? (
+              {wanted?.listed ? (
                 <Button label="See wantlist" variant="darkQuiet" onPress={showWantlist} style={styles.half} />
               ) : (
-                <Button label="Want it" variant="darkQuiet" busy={addWant.isPending} onPress={want} style={styles.half} />
+                <Button label="Want it" variant="darkQuiet" busy={addWant.isPending} disabled={loadingWants} onPress={want} style={styles.half} />
               )}
               <Button label="Check another" variant="darkQuiet" onPress={() => router.dismissTo("/add")} style={styles.half} />
             </View>

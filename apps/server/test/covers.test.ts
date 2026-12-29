@@ -54,6 +54,31 @@ describe("finding a cover", () => {
     for (const path of ["/api/covers/nope.jpg", "/api/covers/..%2F..%2Fvinylkrate.db"]) expect((await app.request(path)).status).toBe(404);
   });
 
+  it("starts with the newest record", async () => {
+    const { find, database, calls } = await finder({}, { source: "manual", sourceId: null });
+    await database.db.insert(releases).values({ ...release, title: "Glasshouse", source: "manual" });
+    await find.run();
+    expect(calls.map(({ url }) => /Glasshouse|Night Ferry/.exec(url.searchParams.get("query") ?? "")?.[0])).toEqual(["Glasshouse", "Night Ferry"]);
+  });
+
+  it("looks again when an import's details came in during the search", async () => {
+    let details: Promise<unknown> | undefined;
+    const { find, saved, database } = await finder({
+      "discogs.com/release/900": () => {
+        // Started here and once: a query runs each time it is awaited.
+        details = (async () => {
+          await database.db.update(releases).set({ barcodes: ["5012345678900"], fetchedAt: "2026-01-01T00:00:00.000Z", coverCheckedAt: null });
+        })();
+        return { relations: [] };
+      },
+    });
+    await find.run();
+    await details;
+    expect((await saved()).coverCheckedAt).toBeNull();
+    await find.run();
+    expect((await saved()).coverCheckedAt).not.toBeNull();
+  });
+
   it("only takes an album by name when artist and title are the same", async () => {
     const answers = (artist: string) => ({
       "/ws/2/release-group": { "release-groups": [{ id: ALBUM, title: "Night ferry", "artist-credit": [{ name: artist }] }] },

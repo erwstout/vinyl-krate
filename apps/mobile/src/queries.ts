@@ -1,13 +1,15 @@
 import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  type AddImport,
   type AddRecord,
-  type AddWant,
+  type ChangeWant,
   type Album,
   type ArtistPhotos,
   artistPhotosSchema,
   albumPressingsSchema,
   type CollectionRecord,
   type CopyFields,
+  type FoundPressing,
   discogsImportSchema,
   discogsStatusSchema,
   importedSchema,
@@ -18,7 +20,6 @@ import {
   type Pressing,
   recordPageSchema,
   recordsSchema,
-  type WantFields,
   wantsSchema,
   z,
 } from "@vinylkrate/shared";
@@ -26,11 +27,8 @@ import { type Api, done, read } from "./api.ts";
 import { MINUTE, SECOND } from "./time.ts";
 import { useConnection } from "./Session.tsx";
 
-/** While the server looks for a cover, asks again after `wait`. An import's details take longer, so for those it asks less often. */
-function whilePending(records: CollectionRecord[] | undefined, wait: number): number | false {
-  if (records?.some(({ coverPending }) => coverPending)) return wait;
-  return records?.some(({ detailsPending }) => detailsPending) ? 4 * wait : false;
-}
+/** While the server looks for a cover, asks again after `wait`. */
+const whileCoverPending = (records: CollectionRecord[] | undefined, wait: number) => (records?.some(({ coverPending }) => coverPending) ? wait : false);
 
 /** The whole collection. */
 export function useRecords() {
@@ -38,7 +36,7 @@ export function useRecords() {
   return useQuery({
     queryKey: ["records"],
     queryFn: () => read(api.records.$get(), recordsSchema),
-    refetchInterval: ({ state: { data } }) => whilePending(data, 15 * SECOND),
+    refetchInterval: ({ state: { data } }) => whileCoverPending(data, 15 * SECOND),
   });
 }
 
@@ -58,7 +56,7 @@ export function useRecord(id: number) {
   return useQuery({
     queryKey: ["records", id],
     queryFn: () => read(api.records[":id"].$get({ param: { id: String(id) } }), recordPageSchema),
-    refetchInterval: ({ state: { data } }) => whilePending(data && [data], 5 * SECOND),
+    refetchInterval: ({ state: { data } }) => (data?.detailsPending ? 15 * SECOND : whileCoverPending(data && [data], 5 * SECOND)),
   });
 }
 
@@ -127,7 +125,7 @@ export function useAlbumPressings({ source, albumId, artist }: Album, enabled: b
 }
 
 /** A change to the collection or the wantlist. What is added to the one can leave the other. It is done once it is saved: loading everything again goes on behind it. */
-function useCollectionChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
+function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
   const { api } = useConnection();
   const queries = useQueryClient();
   return useMutation({
@@ -138,24 +136,24 @@ function useCollectionChange<Input, Result>(change: (api: Api, input: Input) => 
   });
 }
 
-export const useAddRecord = () => useCollectionChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
+export const useAddRecord = () => useChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
 
 export const useAddCopy = () =>
-  useCollectionChange((api, { recordId, copy }: { recordId: number; copy: NewCopy }) =>
+  useChange((api, { recordId, copy }: { recordId: number; copy: NewCopy }) =>
     done(api.records[":id"].copies.$post({ param: { id: String(recordId) }, json: copy })),
   );
 
 export const useUpdateCopy = () =>
-  useCollectionChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
+  useChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
 
-export const useDeleteCopy = () => useCollectionChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+export const useDeleteCopy = () => useChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
 
-export const useAddWant = () => useCollectionChange((api, json: AddWant) => done(api.wants.$post({ json })));
+export const useAddWant = () => useChange((api, json: FoundPressing) => done(api.wants.$post({ json })));
 
 export const useUpdateWant = () =>
-  useCollectionChange((api, { id, fields }: { id: number; fields: WantFields }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })));
+  useChange((api, { id, fields }: { id: number; fields: ChangeWant }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })));
 
-export const useDeleteWant = () => useCollectionChange((api, id: number) => done(api.wants[":id"].$delete({ param: { id: String(id) } })));
+export const useDeleteWant = () => useChange((api, id: number) => done(api.wants[":id"].$delete({ param: { id: String(id) } })));
 
 const IMPORT = ["discogs-import"];
 
@@ -169,19 +167,19 @@ export function useStartImport() {
   });
 }
 
-/** How far that is. */
-export function useImport(started: boolean) {
+/** How far that is, while `enabled`. */
+export function useImport(enabled: boolean) {
   const { api } = useConnection();
   return useQuery({
     queryKey: IMPORT,
     queryFn: () => read(api.imports.discogs.$get(), discogsImportSchema),
-    enabled: started,
+    enabled,
     refetchInterval: ({ state: { data } }) => (data?.status === "reading" ? SECOND : false),
   });
 }
 
-/** Adds what is ready, and of the choices those with these IDs. */
-export const useAddImport = () => useCollectionChange((api, chosen: number[]) => read(api.imports.discogs.add.$post({ json: { chosen } }), importedSchema));
+/** Adds what the person saw and chose. */
+export const useAddImport = () => useChange((api, json: AddImport) => read(api.imports.discogs.add.$post({ json }), importedSchema));
 
 /** Whose Discogs token the server has. */
 export function useDiscogs() {

@@ -1,6 +1,6 @@
 import { type Album, sameAlbum, sortName, type Want } from "@vinylkrate/shared";
 import { compare } from "./collection.ts";
-import { known, roundPrice, withOriginal } from "./format.ts";
+import { known, labelAndNumber, shortPrice, withOriginal } from "./format.ts";
 
 export const wantSorts = { store: "Like a store: genre, then artist", artist: "Artist", newest: "Newest first" } as const;
 export type WantSort = keyof typeof wantSorts;
@@ -30,15 +30,42 @@ export function shelve(wants: Want[], sort: WantSort): Shelf[] {
 /** "2017, FR, LP, Pink": what to look for on the sleeve. */
 export const pressingFacts = ({ year, country, format }: Pick<Want, "year" | "country" | "format">): string => known(year, country, format);
 
-/** "Any pressing, up to 30". A note can say more about which one, so with one there is no "any". */
-export function lookingFor(want: Want): string {
-  const which = want.anyPressing ? want.notes === null && "Any pressing" : pressingFacts(want) || "This pressing only";
-  const facts = known(which || null, want.maxCents === null ? null : `up to ${roundPrice(want.maxCents)}`);
-  return want.anyPressing ? facts : withOriginal(facts, want);
+/**
+ * What to look for, a line each: "Any pressing, up to 30", or the pressing and
+ * then the price. A note can say more about which one, so with one there is no
+ * "any".
+ */
+export function lookingFor(want: Want): string[] {
+  const limit = want.maxCents === null ? null : `up to ${shortPrice(want.maxCents)}`;
+  const upTo = limit === null ? [] : [`U${limit.slice(1)}`];
+  if (!want.anyPressing) return [withOriginal(pressingFacts(want), want) || "One pressing", ...upTo, ...(want.notes === null ? [] : [want.notes])];
+  return want.notes === null ? [known("Any pressing", limit)] : [...upTo, want.notes];
 }
 
-/** The want for this album, if it is on the wantlist. */
-export const wantFor = (album: Album, wants: Want[]): Want | undefined => wants.find((want) => sameAlbum(want, album));
+export interface WantStatus {
+  /** For the result screen. */
+  text: string;
+  /** False: what was found isn't what they are looking for, so it can be wanted too. */
+  listed: boolean;
+}
+
+/**
+ * What the wantlist says about a found album. Only a scan can tell one pressing
+ * from another. The server takes wants off the list by the same rule.
+ */
+export function wantStatus({ album, scanned }: { album: Album; scanned: boolean }, wants: Want[]): WantStatus {
+  const same = wants.filter((want) => sameAlbum(want, album));
+  if (same.some((want) => want.anyPressing)) return { text: "It’s on your wantlist.", listed: true };
+  const [first] = same;
+  if (!first) return { text: "It isn’t on your wantlist.", listed: false };
+  const isFound = (want: Want) => album.pressings.some(({ source, sourceId }) => source === want.source && sourceId === want.sourceId);
+  const found = same.find(isFound);
+  if (scanned && found && album.pressings.length === 1) return { text: "This is the pressing on your wantlist.", listed: true };
+  if (scanned && !found) return { text: `The one on your wantlist is another pressing: ${describe(first)}.`, listed: false };
+  return { text: `On your wantlist is one pressing: ${describe(found ?? first)}.`, listed: true };
+}
+
+const describe = (want: Want): string => known(pressingFacts(want), labelAndNumber(want)) || "nothing more is known about it";
 
 /** The want as something a lookup found, to pick the pressing that was bought. */
 export const toAlbum = (want: Want): Album => ({ source: want.source, albumId: want.albumId, title: want.title, artist: want.artist, pressings: [want] });

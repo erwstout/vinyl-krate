@@ -1,5 +1,5 @@
-import { MAX_PAID_CENTS, recordSchema, typed } from "./records.ts";
-import { lookupSources, sourceIdSchemas } from "./sources.ts";
+import { MAX_PAID_CENTS, recordSchema, typedText } from "./records.ts";
+import { foundPressingSchema, lookupSources } from "./sources.ts";
 import { z } from "./zod.ts";
 
 /** What someone can say about a record they are looking for. */
@@ -8,16 +8,13 @@ export const wantFieldsSchema = z.object({
   anyPressing: z.boolean(),
   /** The most to pay, in hundredths. */
   maxCents: z.number().int().min(0).max(MAX_PAID_CENTS).nullable(),
-  notes: typed(500),
+  notes: typedText(500),
 });
 export type WantFields = z.infer<typeof wantFieldsSchema>;
 
-/** Puts a looked-up pressing on the wantlist. The rest can be filled in later. */
-export const addWantSchema = z.discriminatedUnion("source", [
-  z.object({ source: z.literal("discogs"), sourceId: sourceIdSchemas.discogs }),
-  z.object({ source: z.literal("musicbrainz"), sourceId: sourceIdSchemas.musicbrainz }),
-]);
-export type AddWant = z.infer<typeof addWantSchema>;
+/** Changes what someone is looking for. With `pressing` it becomes another pressing, and gets that one's ID. */
+export const changeWantSchema = wantFieldsSchema.extend({ pressing: foundPressingSchema.optional() });
+export type ChangeWant = z.infer<typeof changeWantSchema>;
 
 /** A record on the wantlist. */
 export const wantSchema = recordSchema.omit({ copies: true, detailsPending: true }).extend({

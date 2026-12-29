@@ -1,8 +1,8 @@
 import type { ArtistPhoto as Photo } from "@vinylkrate/shared";
-import { Button, color, IconButton, space, Text } from "@vinylkrate/ui";
+import { Button, IconButton, space, Text } from "@vinylkrate/ui";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useMemo } from "react";
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
 import { type Artist, listArtists } from "../artists.ts";
@@ -11,6 +11,7 @@ import { count } from "../format.ts";
 import { useArtistPhotos, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
+import { usePullRefresh } from "../usePullRefresh.tsx";
 
 const GAP = 2;
 const LARGE = 300;
@@ -22,14 +23,10 @@ export function ArtistsScreen() {
   const { width } = useWindowDimensions();
   const { data: records, error, refetch } = useRecords();
   const photos = useArtistPhotos();
-  const [refreshing, setRefreshing] = useState(false);
+  const refresh = usePullRefresh(() => Promise.all([refetch(), photos.refetch()]));
   const tabBar = useTabBarSpace();
   const artists = useMemo(() => listArtists(records ?? []), [records]);
   const rows = useMemo(() => inRows(artists), [artists]);
-  const pull = () => {
-    setRefreshing(true);
-    void Promise.all([refetch(), photos.refetch()]).finally(() => setRefreshing(false));
-  };
   const problem = error ?? photos.error;
 
   return (
@@ -72,7 +69,7 @@ export function ArtistsScreen() {
           data={rows}
           keyExtractor={([first]) => first!.key}
           contentContainerStyle={{ paddingBottom: tabBar }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={color.accent} colors={[color.accent]} />}
+          refreshControl={refresh}
           getItemLayout={(_, index) => ({
             index,
             length: (index === 0 ? LARGE : SMALL) + GAP,

@@ -1,4 +1,4 @@
-import { pressingFactsSchema, sourceIdSchemas, sources } from "./sources.ts";
+import { foundPressingSchema, pressingFactsSchema, sources } from "./sources.ts";
 import { z } from "./zod.ts";
 
 /** The grades record stores use, best first. */
@@ -15,7 +15,7 @@ export const conditionNames: Record<Condition, string> = {
 };
 
 /** Text someone typed: trimmed, and null when nothing is left. */
-export const typed = (max: number) =>
+export const typedText = (max: number) =>
   z
     .string()
     .trim()
@@ -26,6 +26,10 @@ export const typed = (max: number) =>
 /** A million, in hundredths. */
 export const MAX_PAID_CENTS = 100_000_000;
 
+/** Characters. */
+export const MAX_CRATE = 100;
+export const MAX_NOTES = 5000;
+
 /** What someone can say about a copy they own. */
 export const copyFieldsSchema = z.object({
   recordCondition: z.enum(conditions).nullable(),
@@ -35,10 +39,10 @@ export const copyFieldsSchema = z.object({
   /** YYYY-MM-DD. */
   boughtOn: z.iso.date().nullable(),
   /** The store. */
-  boughtAt: typed(200),
+  boughtAt: typedText(200),
   /** Where it is kept. */
-  crate: typed(100),
-  notes: typed(5000),
+  crate: typedText(MAX_CRATE),
+  notes: typedText(MAX_NOTES),
 });
 export type CopyFields = z.infer<typeof copyFieldsSchema>;
 
@@ -111,8 +115,8 @@ export type RecordPage = z.infer<typeof recordPageSchema>;
 export const manualRecordSchema = z.object({
   title: z.string().trim().min(1, "Give the record a title").max(300),
   artist: z.string().trim().min(1, "Who is it by?").max(300),
-  label: typed(200),
-  catalogNumber: typed(100),
+  label: typedText(200),
+  catalogNumber: typedText(100),
   year: z
     .number({ error: "Four digits, such as 1974" })
     .int("Four digits, such as 1974")
@@ -124,11 +128,7 @@ export type ManualRecord = z.infer<typeof manualRecordSchema>;
 
 /** Adds a copy of a looked-up pressing or a hand-typed record. */
 export const addRecordSchema = z.object({
-  release: z.discriminatedUnion("source", [
-    z.object({ source: z.literal("discogs"), sourceId: sourceIdSchemas.discogs }),
-    z.object({ source: z.literal("musicbrainz"), sourceId: sourceIdSchemas.musicbrainz }),
-    manualRecordSchema.extend({ source: z.literal("manual") }),
-  ]),
+  release: z.discriminatedUnion("source", [...foundPressingSchema.options, manualRecordSchema.extend({ source: z.literal("manual") })]),
   copy: newCopySchema,
 });
 export type AddRecord = z.infer<typeof addRecordSchema>;

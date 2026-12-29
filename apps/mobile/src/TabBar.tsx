@@ -38,7 +38,7 @@ export function TabBar({ state, emitter, navigateToTab, insets }: BottomTabBarPr
           return (
             <Pressable key={route.key} role="tab" aria-label={tab.label} aria-selected={selected} onPress={press} style={styles.tab}>
               <Icon name={tab.icon} size={24} color={ink} />
-              <Text numberOfLines={1} style={[styles.label, { color: ink }]}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { color: ink }]}>
                 {tab.label}
               </Text>
             </Pressable>
@@ -47,7 +47,7 @@ export function TabBar({ state, emitter, navigateToTab, insets }: BottomTabBarPr
       </View>
       <Pressable role="button" aria-label="Add or check" onPress={() => router.push("/add")} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
         <Icon name="addOrCheck" size={25} strokeWidth={2} color={color.onAccent} />
-        <Text numberOfLines={1} style={[styles.label, styles.addLabel]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, styles.addLabel]}>
           Add or check
         </Text>
       </Pressable>

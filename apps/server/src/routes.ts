@@ -1,14 +1,14 @@
 import {
   addImportSchema,
   addRecordSchema,
-  addWantSchema,
+  changeWantSchema,
   type ApiErrorBody,
   copyFieldsSchema,
   discogsTokenSchema,
+  foundPressingSchema,
   lookupQuerySchema,
   newCopySchema,
   sourceIdSchemas,
-  wantFieldsSchema,
   z,
 } from "@vinylkrate/shared";
 import { type Context, Hono } from "hono";
@@ -89,13 +89,14 @@ export function artistRoutes({ database: { db }, lookups, photos }: AppOptions) 
 export function wantRoutes({ database: { db }, lookups, onRecordAdded }: AppOptions) {
   return new Hono<Env>()
     .get("/wants", async (c) => c.json(await listWants(db)))
-    .post("/wants", jsonBody(addWantSchema), async (c) => {
+    .post("/wants", jsonBody(foundPressingSchema), async (c) => {
       const id = await addWant(db, lookups, c.req.valid("json"));
       onRecordAdded?.();
       return c.json({ id }, 201);
     })
-    .put("/wants/:id", recordId, jsonBody(wantFieldsSchema), async (c) => {
-      await updateWant(db, c.req.valid("param").id, c.req.valid("json"));
+    .put("/wants/:id", recordId, jsonBody(changeWantSchema), async (c) => {
+      await updateWant(db, lookups, c.req.valid("param").id, c.req.valid("json"));
+      onRecordAdded?.();
       return c.body(null, 204);
     })
     .delete("/wants/:id", recordId, async (c) => {
@@ -135,5 +136,5 @@ export function importRoutes({ importer }: AppOptions) {
   return new Hono<Env>()
     .get("/imports/discogs", async (c) => c.json(await importer.state()))
     .post("/imports/discogs", async (c) => c.json(await importer.start()))
-    .post("/imports/discogs/add", jsonBody(addImportSchema), async (c) => c.json(await importer.add(c.req.valid("json").chosen)));
+    .post("/imports/discogs/add", jsonBody(addImportSchema), async (c) => c.json(await importer.add(c.req.valid("json"))));
 }

@@ -37,7 +37,7 @@ export interface PhotoFinderOptions {
  */
 export class PhotoFinder extends BackgroundJob {
   private readonly options: PhotoFinderOptions;
-  private readonly failed = new Failures();
+  private readonly failed = new Failures<string>();
   private searching = false;
 
   constructor(options: PhotoFinderOptions) {

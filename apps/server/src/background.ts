@@ -65,19 +65,19 @@ export const GIVE_UP_AFTER = 3;
  * Remembers what failed, until a restart. Those go last the next time, the
  * longest ago first, so a few that always fail never keep the others waiting.
  */
-export class Failures {
-  private readonly keys = new Set<string>();
+export class Failures<Key extends string | number> {
+  private readonly keys = new Set<Key>();
 
-  add(key: string): void {
+  add(key: Key): void {
     this.keys.delete(key);
     this.keys.add(key);
   }
 
-  delete(key: string): void {
+  delete(key: Key): void {
     this.keys.delete(key);
   }
 
-  last<T>(waiting: T[], keyOf: (item: T) => string): T[] {
+  last<T>(waiting: T[], keyOf: (item: T) => Key): T[] {
     const byKey = new Map(waiting.map((item) => [keyOf(item), item]));
     return [...waiting.filter((item) => !this.keys.has(keyOf(item))), ...[...this.keys].flatMap((key) => byKey.get(key) ?? [])];
   }

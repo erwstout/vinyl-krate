@@ -107,7 +107,6 @@ function Owned({ record }: { record: CollectionRecord }) {
 function Wanted({ want }: { want: Want }) {
   const router = useRouter();
   const { id, title, artist, thumb } = want;
-  const facts = lookingFor(want);
   return (
     <Pressable role="link" onPress={() => router.push({ pathname: "/want/[id]", params: { id: String(id) } })} style={styles.wanted}>
       <Cover source={thumb} title={title} artist={artist} size={64} />
@@ -115,11 +114,11 @@ function Wanted({ want }: { want: Want }) {
         <Text variant="label" numberOfLines={2}>
           {title}
         </Text>
-        {facts !== "" && (
-          <Text variant="small" tone="muted" numberOfLines={1}>
-            {facts}
+        {lookingFor(want).map((line) => (
+          <Text key={line} variant="small" tone="muted" numberOfLines={1}>
+            {line}
           </Text>
-        )}
+        ))}
       </View>
     </Pressable>
   );

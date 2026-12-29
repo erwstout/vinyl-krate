@@ -6,17 +6,13 @@ import { AppError } from "./errors.ts";
 import type { Lookups } from "./lookups.ts";
 import { sourceUrls } from "./sources/types.ts";
 import { MINUTE } from "./time.ts";
-import { deleteUnusedReleases, dropFoundWants } from "./wants.ts";
+import { deleteUnusedReleases, dropFoundWants } from "./foundWants.ts";
 
 type ReleaseRow = typeof releases.$inferSelect;
 type CopyRow = typeof copies.$inferSelect;
 
 /** A cover is found within this time after a record is added, or it is one that takes until the next try. */
 const COVER_SEARCH = 2 * MINUTE;
-
-/** Whether the server is looking for a cover right now. */
-export const coverPending = (coverCheckedAt: string | null, addedAt: string[]): boolean =>
-  coverCheckedAt === null && addedAt.some((time) => Date.now() - Date.parse(time) < COVER_SEARCH);
 
 const notFound = () => new AppError("This record isn't in the collection any more", 404);
 
@@ -25,29 +21,27 @@ const oldestFirst = [asc(copies.addedAt), asc(sql`${copies}.rowid`)];
 
 const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` : null);
 
-const toCopy = ({ releaseId: _releaseId, discogsInstanceId: _discogsInstanceId, ...copy }: CopyRow): Copy => copy;
-
-/** What the phone hears about a pressing, owned or wanted. */
-export function releaseFacts(row: ReleaseRow) {
+/** What the collection and the wantlist both show of a release. `addedAt`: when its copies or its want were added. */
+export function releaseFacts(row: ReleaseRow, addedAt: string[]) {
   const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, originalYear, country, format, genres, barcodes, color } = row;
   return {
     ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, originalYear, country, format, genres, barcodes, color },
     cover: coverUrl(row.cover),
     thumb: coverUrl(row.thumb),
+    coverPending: row.coverCheckedAt === null && addedAt.some((time) => Date.now() - Date.parse(time) < COVER_SEARCH),
   };
 }
 
-function toRecord(row: ReleaseRow, rows: CopyRow[]): CollectionRecord {
-  return {
-    ...releaseFacts(row),
-    detailsPending: row.detailsPending,
-    coverPending: coverPending(
-      row.coverCheckedAt,
-      rows.map(({ addedAt }) => addedAt),
-    ),
-    copies: rows.map(toCopy),
-  };
-}
+const toCopy = ({ releaseId: _releaseId, discogsInstanceId: _discogsInstanceId, ...copy }: CopyRow): Copy => copy;
+
+const toRecord = (row: ReleaseRow, rows: CopyRow[]): CollectionRecord => ({
+  ...releaseFacts(
+    row,
+    rows.map(({ addedAt }) => addedAt),
+  ),
+  detailsPending: row.detailsPending,
+  copies: rows.map(toCopy),
+});
 
 /** The whole collection: the phone searches, sorts and filters it by itself. */
 export async function listRecords(db: Db): Promise<CollectionRecord[]> {

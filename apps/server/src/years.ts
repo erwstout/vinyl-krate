@@ -15,7 +15,7 @@ const TRY_AGAIN = 10 * MINUTE;
  */
 export class YearFinder extends BackgroundJob {
   private readonly options: { db: Db; lookups: Lookups };
-  private readonly failed = new Failures();
+  private readonly failed = new Failures<string>();
 
   constructor(options: { db: Db; lookups: Lookups }) {
     super("Looking up original years", TRY_AGAIN);

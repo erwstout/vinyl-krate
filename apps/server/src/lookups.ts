@@ -17,6 +17,11 @@ export const lookupDeadline = (): AbortSignal => AbortSignal.timeout(DEADLINE_MS
 
 const NO_TOKEN = "Add your Discogs token in Settings to search Discogs too.";
 
+interface OwnDiscogs {
+  discogs: Discogs;
+  username: string;
+}
+
 /** Looks records up: on Discogs first, on MusicBrainz when Discogs can't help. */
 export class Lookups {
   readonly musicBrainz: MusicBrainz;
@@ -61,11 +66,10 @@ export class Lookups {
   }
 
   /** Discogs with the owner's token, and who that is. */
-  async ownDiscogs(): Promise<{ discogs: Discogs; username: string }> {
-    const discogs = await this.requireDiscogs();
-    const { username } = await this.discogsStatus();
-    if (username === null) throw new AppError(NO_TOKEN, 409);
-    return { discogs, username };
+  async ownDiscogs(): Promise<OwnDiscogs> {
+    const own = await this.savedDiscogs();
+    if (!own) throw new AppError(NO_TOKEN, 409);
+    return own;
   }
 
   /** The front cover's address at Discogs, or null without a token. */
@@ -85,7 +89,7 @@ export class Lookups {
   /** Checks the token with Discogs, then saves it. */
   async saveDiscogsToken(token: string): Promise<DiscogsStatus> {
     const discogs = new Discogs(token, this.options);
-    const username = await discogs.username().catch((err: unknown) => {
+    const username = await discogs.username(lookupDeadline()).catch((err: unknown) => {
       if (err instanceof SourceError && err.answered === 401) throw new AppError("Discogs doesn't accept this token", 400);
       throw err;
     });
@@ -121,16 +125,18 @@ export class Lookups {
   }
 
   private async discogs(): Promise<Discogs | null> {
+    return (await this.savedDiscogs())?.discogs ?? null;
+  }
+
+  private async savedDiscogs(): Promise<OwnDiscogs | null> {
     const saved = await getSetting(this.db, "discogs");
     if (!saved) return null;
     if (this.cached?.token !== saved.token) this.cached = { token: saved.token, discogs: new Discogs(saved.token, this.options) };
-    return this.cached.discogs;
+    return { discogs: this.cached.discogs, username: saved.username };
   }
 
   private async requireDiscogs(): Promise<Discogs> {
-    const discogs = await this.discogs();
-    if (!discogs) throw new AppError(NO_TOKEN, 409);
-    return discogs;
+    return (await this.ownDiscogs()).discogs;
   }
 }
 

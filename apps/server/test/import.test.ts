@@ -10,6 +10,7 @@ import { discogsRelease } from "./fixtures.ts";
 import { fakeFetch, testApp, testDatabase } from "./helpers.ts";
 
 const TOKEN = "abcdefghijklmnopqrstuvwxyz";
+const LONG_NAME = "Upstairs ".repeat(20).trim();
 type Ready = Extract<DiscogsImport, { status: "ready" }>;
 
 interface Item {
@@ -69,6 +70,7 @@ async function server(collection: unknown[], answers: Parameters<typeof fakeFetc
         { id: 0, name: "All" },
         { id: 1, name: "Uncategorized" },
         { id: 7, name: "Jazz shelf" },
+        { id: 8, name: LONG_NAME },
       ],
     },
     "/releases/900": discogsRelease,
@@ -89,7 +91,10 @@ async function server(collection: unknown[], answers: Parameters<typeof fakeFetc
       return state;
     });
   };
-  const add = async (chosen: number[] = []) => (await send("POST", "/imports/discogs/add", { chosen })).json();
+  /** What was read last. */
+  const reading = async () => ({ id: randomUUID() as string, ...(await get<Partial<Ready>>("/imports/discogs")) }).id;
+  const post = async (chosen: number[] = [], id?: string) => send("POST", "/imports/discogs/add", { id: id ?? (await reading()), chosen });
+  const add = async (chosen: number[] = []) => (await post(chosen)).json();
   const addByHand = (release: AddRecord["release"]) => send("POST", "/records", { release, copy: { ...emptyCopy, id: randomUUID() } });
   return {
     database,
@@ -98,6 +103,7 @@ async function server(collection: unknown[], answers: Parameters<typeof fakeFetc
     send,
     get,
     add,
+    post,
     addByHand,
     onAdded,
     review: async () => (await readAll()) as Ready,
@@ -121,7 +127,12 @@ describe("importing a Discogs collection", () => {
 
   it("only reads from Discogs", async () => {
     const methods: (string | undefined)[] = [];
-    const { fetch } = fakeFetch({ "/oauth/identity": { username: "erin" }, "/releases": { pagination: { pages: 1, items: 1 }, releases: [item(1)] } });
+    const { fetch } = fakeFetch({
+      "/oauth/identity": { username: "erin" },
+      "/collection/fields": { fields: [] },
+      "/releases": { pagination: { pages: 1, items: 1 }, releases: [item(1)] },
+      "/collection/folders": { folders: [] },
+    });
     const watching = ((url: string, init?: RequestInit) => {
       methods.push(init?.method);
       return fetch(url, init);
@@ -132,7 +143,8 @@ describe("importing a Discogs collection", () => {
     const importer = new DiscogsImporter({ db, lookups });
     await importer.start();
     await vi.waitFor(async () => expect((await importer.state()).status).toBe("ready"));
-    expect(await importer.add([])).toEqual({ added: 1 });
+    const { id } = (await importer.state()) as Ready;
+    expect(await importer.add({ id, chosen: [] })).toEqual({ added: 1 });
     expect(new Set(methods)).toEqual(new Set([undefined]));
   });
 
@@ -186,7 +198,7 @@ describe("importing a Discogs collection", () => {
     const collection = [item(1), item(2)];
     const { review, add, records } = await server(collection);
     await review();
-    expect(await Promise.all([add(), add()])).toEqual([{ added: 2 }, { added: 0 }]);
+    expect(await Promise.all([add(), add()])).toEqual([{ added: 2 }, { added: 2 }]);
     collection.push(item(3));
     expect(await review()).toMatchObject({ total: 3, ready: 1, here: 2, choices: [] });
     expect(await add()).toEqual({ added: 1 });
@@ -239,6 +251,73 @@ describe("importing a Discogs collection", () => {
     expect(await review()).toMatchObject({ ready: 1, here: 1, choices: [] });
   });
 
+  it("asks before bringing back a copy that was deleted here", async () => {
+    const { review, add, records, send } = await server([item(1), item(2)]);
+    await review();
+    await add();
+    await send("DELETE", `/copies/${(await records())[0]?.copies[0]?.id}`);
+    expect(await review()).toMatchObject({ ready: 0, here: 1, choices: [{ instanceId: 1, reason: "You deleted it here" }] });
+    expect(await add()).toEqual({ added: 0 });
+    expect(await review()).toMatchObject({ choices: [{ instanceId: 1 }] });
+    expect(await add([1])).toEqual({ added: 1 });
+  });
+
+  it("recognizes a copy that was taken out and in again at Discogs, or corrected there", async () => {
+    const collection = [item(1, { release: 10, master: 5 }), item(2, { release: 20, master: 6 })];
+    const { review, add } = await server(collection);
+    await review();
+    await add();
+    collection.splice(0, 2, item(3, { release: 10, master: 5 }), item(4, { release: 21, master: 6 }));
+    expect(await review()).toMatchObject({ ready: 0, here: 1, choices: [{ instanceId: 4, reason: "Another pressing is here already" }] });
+  });
+
+  it("only adds from the list that was shown", async () => {
+    const { review, post, records } = await server([item(1)]);
+    const { id } = await review();
+    await review();
+    expect((await post([], id)).status).toBe(409);
+    expect(await records()).toEqual([]);
+  });
+
+  it("reads again when the collection changes meanwhile", async () => {
+    const collection = Array.from({ length: 150 }, (_, i) => item(i + 1));
+    let changed = false;
+    const { review, add, records } = await server([], {
+      "/folders/0/releases": (url: URL) => {
+        const page = Number(url.searchParams.get("page"));
+        if (page === 2 && !changed) {
+          changed = true;
+          collection.shift();
+        }
+        return { pagination: { pages: 2, items: collection.length }, releases: collection.slice((page - 1) * 100, page * 100) };
+      },
+    });
+    expect(await review()).toMatchObject({ total: 149, ready: 149, unreadable: 0 });
+    await add();
+    const ids = (await records()).map((r) => r.sourceId);
+    // The first one went, and the one that moved from page 2 to page 1 isn't missing.
+    expect([ids.includes("1"), ids.includes("101")]).toEqual([false, true]);
+  });
+
+  it("puts what doesn't fit in the notes", async () => {
+    const { review, add, records } = await server([
+      item(1, {
+        folder: 8,
+        notes: [
+          { field_id: 1, value: "Fair (F)" },
+          { field_id: 3, value: "x".repeat(6000) },
+        ],
+      }),
+      item(2, { folder: 8 }),
+    ]);
+    await review();
+    await add();
+    const [long, short] = await records();
+    expect(long?.copies[0]).toMatchObject({ recordCondition: "P" });
+    expect(long?.copies[0]?.notes).toHaveLength(5000);
+    expect(short?.copies[0]).toMatchObject({ crate: LONG_NAME.slice(0, 100), notes: `Folder: ${LONG_NAME}` });
+  });
+
   it("says how many it couldn't read", async () => {
     const { review } = await server([item(1), { instance_id: "?" }]);
     expect(await review()).toMatchObject({ total: 2, ready: 1, unreadable: 1 });
@@ -258,15 +337,52 @@ describe("importing a Discogs collection", () => {
     expect(await passes.readAll()).toMatchObject({ status: "ready", ready: 1 });
     const stays = await server([], { "/folders/0/releases": busy });
     expect(await stays.readAll()).toEqual({ status: "failed", problem: expect.stringContaining("too busy") });
-    expect((await stays.send("POST", "/imports/discogs/add", { chosen: [] })).status).toBe(409);
+    expect((await stays.post()).status).toBe(409);
+  });
+
+  it("doesn't ask again after a clear no", async () => {
+    const { readAll, calls } = await server([], { "/folders/0/releases": new Response("", { status: 403 }) });
+    calls.length = 0;
+    expect(await readAll()).toMatchObject({ status: "failed" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("joins a reading that is going on, and drops it when the token is replaced", async () => {
+    let asked = 0;
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { fetch } = fakeFetch({
+      "/oauth/identity": { username: "erin" },
+      "/releases": () => ({ pagination: { pages: 3, items: 3 }, releases: [item(++asked)] }),
+    });
+    const slow = (async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/releases")) await waiting;
+      return fetch(url, init);
+    }) as typeof globalThis.fetch;
+    const { db } = await testDatabase();
+    const lookups = new Lookups(db, { fetch: slow, minIntervalMs: 0 });
+    const importer = new DiscogsImporter({ db, lookups });
+    const app = await testApp({ lookups, importer, homeAssistant: false });
+    const save = () =>
+      app.request("/api/settings/discogs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: TOKEN }) });
+    await save();
+    await Promise.all([importer.start(), importer.start()]);
+    expect((await save()).status).toBe(200);
+    expect(await importer.state()).toMatchObject({ status: "failed" });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // One reading, which stopped after the page it was at.
+    expect(asked).toBe(1);
   });
 
   it("needs a token, and forgets what it read when that changes", async () => {
-    const { send, review, get } = await server([item(1)]);
+    const { send, review, get, post } = await server([item(1)]);
     await review();
     await send("DELETE", "/settings/discogs");
     expect(await get("/imports/discogs")).toMatchObject({ status: "failed" });
-    expect((await send("POST", "/imports/discogs/add", { chosen: [] })).status).toBe(409);
+    expect((await post()).status).toBe(409);
     expect((await send("POST", "/imports/discogs")).status).toBe(409);
   });
 });
@@ -290,6 +406,33 @@ describe("the details of imported records", () => {
     // Discogs doesn't have it any more, so what the import knew stays.
     expect(gone).toMatchObject({ title: "Title 404", detailsPending: false });
     expect((await database.db.select().from(releases).where(eq(releases.id, found!.id)).get())?.coverCheckedAt).toBeNull();
+  });
+
+  it("keep the ID it was imported with, and a cover that was found", async () => {
+    // Discogs answers with another ID after merging two entries.
+    const { database, lookups, review, add, records } = await server([item(1, { release: 800 })], { "/releases/800": discogsRelease });
+    await review();
+    await add();
+    await database.db.update(releases).set({ cover: "a.jpg", coverCheckedAt: "2026-01-01T00:00:00.000Z" });
+    await new DetailsFinder({ db: database.db, lookups }).run();
+    expect((await records())[0]).toMatchObject({ title: "Night Ferry", sourceId: "800" });
+    expect((await database.db.select().from(releases).get())?.coverCheckedAt).not.toBeNull();
+  });
+
+  it("aren't held up by records that always fail or can't be read", async () => {
+    const failing = new Response("", { status: 500 });
+    const { database, lookups, review, add, records } = await server(
+      [1, 2, 3, 4, 5].map((id) => item(id)),
+      { "/releases/1": { ...discogsRelease, id: 1 }, "/releases/2": { id: "?" }, "/releases/3": failing, "/releases/4": failing, "/releases/5": failing },
+    );
+    await review();
+    await add();
+    const finder = new DetailsFinder({ db: database.db, lookups });
+    const pending = async () => (await records()).filter((r) => r.detailsPending).map((r) => r.sourceId);
+    await finder.run();
+    expect(await pending()).toHaveLength(5);
+    await finder.run();
+    expect(await pending()).toEqual(["3", "4", "5"]);
   });
 
   it("wait while Discogs is down or there is no token", async () => {

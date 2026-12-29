@@ -8,7 +8,7 @@ export const USER_AGENT = `VinylKrate/${version} (+https://github.com/erwstout/v
 
 /** For one call. What the phone waits for can take several, so its lookups also have a deadline (lookups.ts). */
 const TIMEOUT_MS = 6_000;
-/** For one that nobody is waiting for. */
+/** For one without a signal, which nobody is waiting for. */
 const BACKGROUND_TIMEOUT_MS = 30_000;
 /** Told to wait longer than this, it is better to try again another time. */
 const MAX_WAIT_MS = 5 * 60_000;
@@ -23,6 +23,16 @@ export class SourceError extends AppError {
   constructor(message: string, answered: number | null = null) {
     super(message, 502);
     this.answered = answered;
+  }
+
+  /** The source is busy, down or out of reach: asking again later can help. */
+  get temporary(): boolean {
+    return this.answered === null || this.answered === 429 || this.answered >= 500;
+  }
+
+  /** It answered well, but with something VinylKrate can't use. Asking again gives the same. */
+  get unreadable(): boolean {
+    return this.answered === 200;
   }
 }
 
@@ -88,10 +98,10 @@ export class SourceClient {
     try {
       json = JSON.parse(new TextDecoder().decode(await readBytes(res, MAX_ANSWER_BYTES)));
     } catch (err) {
-      throw new SourceError(err instanceof TooLargeError ? `${name}'s answer was too large` : `${name}'s answer was cut off`);
+      throw err instanceof TooLargeError ? new SourceError(`${name}'s answer was too large`, res.status) : new SourceError(`${name}'s answer was cut off`);
     }
     const parsed = schema.safeParse(json);
-    if (!parsed.success) throw new SourceError(`${name} sent something VinylKrate can't read`);
+    if (!parsed.success) throw new SourceError(`${name} sent something VinylKrate can't read`, res.status);
     return parsed.data;
   }
 

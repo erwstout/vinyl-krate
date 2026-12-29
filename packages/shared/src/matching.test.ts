@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { barcodeForms, sameBarcode } from "./barcodes.ts";
 import type { Album, Pressing } from "./lookups.ts";
-import { findOwned, plainText, recordsWithBarcode, searchRecords, sortName } from "./matching.ts";
+import { AlbumIndex, findOwned, plainText, recordsWithBarcode, sameAlbum, searchRecords, sortName } from "./matching.ts";
 import type { CollectionRecord } from "./records.ts";
 
 const record = (id: number, fields: Partial<CollectionRecord>): CollectionRecord => ({
@@ -79,6 +79,23 @@ describe("searching the collection", () => {
   it("finds catalog numbers however they are written", () => {
     expect(ids(searchRecords(records, "fth 1021"))).toEqual([1]);
     expect(ids(searchRecords(records, "FTH1021"))).toEqual([1]);
+  });
+});
+
+describe("an index of albums", () => {
+  it("answers like comparing with each of them", () => {
+    const albums = (["discogs", "musicbrainz", "manual"] as const).flatMap((source) =>
+      [null, "7", "8"].flatMap((albumId) =>
+        ["Night Ferry", "Glasshouse"].map((title) => ({ source, albumId: source === "manual" ? null : albumId, artist: "Marla Quist", title })),
+      ),
+    );
+    for (const a of albums) {
+      for (const b of albums) {
+        const index = new AlbumIndex([a, b]);
+        for (const c of albums) expect(index.has(c), JSON.stringify({ a, b, c })).toBe(sameAlbum(a, c) || sameAlbum(b, c));
+      }
+    }
+    expect(new AlbumIndex([]).has(albums[0]!)).toBe(false);
   });
 });
 

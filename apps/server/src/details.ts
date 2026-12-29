@@ -1,10 +1,11 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { BackgroundJob, GIVE_UP_AFTER } from "./background.ts";
+import { BackgroundJob, Failures, GIVE_UP_AFTER } from "./background.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
 import { errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
+import { SourceError } from "./sources/client.ts";
 import { MINUTE } from "./time.ts";
 
 const TRY_AGAIN = 10 * MINUTE;
@@ -23,6 +24,7 @@ export interface DetailsFinderOptions {
  */
 export class DetailsFinder extends BackgroundJob {
   private readonly options: DetailsFinderOptions;
+  private readonly failed = new Failures<number>();
 
   constructor(options: DetailsFinderOptions) {
     super("Looking up imported records", TRY_AGAIN);
@@ -40,14 +42,16 @@ export class DetailsFinder extends BackgroundJob {
     if (waiting.length === 0 || (await lookups.discogsStatus()).username === null) return;
     let failures = 0;
     let found = 0;
-    for (const { id, sourceId } of waiting) {
+    for (const { id, sourceId } of this.failed.last(waiting, (record) => record.id)) {
       if (this.stopped || failures >= GIVE_UP_AFTER) break;
       if (sourceId === null) continue;
       try {
         await this.find(id, sourceId);
+        this.failed.delete(id);
         failures = 0;
         found++;
       } catch (err) {
+        this.failed.add(id);
         failures++;
         log.warn(`No details yet for record ${id}: ${errorMessage(err)}`);
       }
@@ -57,9 +61,13 @@ export class DetailsFinder extends BackgroundJob {
 
   private async find(id: number, sourceId: string): Promise<void> {
     const { db, lookups } = this.options;
-    const details = await lookups.discogsRelease(sourceId);
+    const details = await lookups.discogsRelease(sourceId).catch((err: unknown) => {
+      if (!(err instanceof SourceError && err.unreadable)) throw err;
+      log.warn(`Record ${id} keeps only its basics: ${errorMessage(err)}`);
+      return null;
+    });
     if (!details) {
-      // Gone from Discogs. What the import knew stays.
+      // Gone from Discogs, or unreadable. What the import knew stays.
       await db.update(releases).set({ detailsPending: false }).where(eq(releases.id, id));
       return;
     }
