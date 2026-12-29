@@ -61,6 +61,7 @@ interface ClientConfig extends SourceOptions {
 export class SourceClient {
   private readonly config: ClientConfig;
   private readonly waiting: { urgent: (() => void)[]; background: (() => void)[] } = { urgent: [], background: [] };
+  /** In performance.now() time, which doesn't jump when the clock is set. */
   private nextCall = 0;
   private timer: NodeJS.Timeout | null = null;
 
@@ -80,7 +81,7 @@ export class SourceClient {
       if (res.status === 503 && attempt < retries) continue;
       const wait = Number(res.headers.get("Retry-After")) * 1000;
       if (res.status === 429 && attempt < retries && waitWhenTold && wait > 0 && wait <= MAX_WAIT_MS) {
-        this.nextCall = Math.max(this.nextCall, Date.now() + wait);
+        this.nextCall = Math.max(this.nextCall, performance.now() + wait);
         continue;
       }
       if (res.status === 429 || res.status === 503) throw this.tooBusy(res.status);
@@ -126,18 +127,18 @@ export class SourceClient {
 
   private letNextGo(): void {
     if (this.timer) return;
-    const wait = this.nextCall - Date.now();
+    const wait = this.nextCall - performance.now();
     if (wait <= 0) {
       const go = this.waiting.urgent.shift() ?? this.waiting.background.shift();
       if (!go) return;
-      this.nextCall = Date.now() + this.config.minIntervalMs;
+      this.nextCall = performance.now() + this.config.minIntervalMs;
       go();
     }
     if (this.waiting.urgent.length + this.waiting.background.length === 0) return;
     this.timer = setTimeout(() => {
       this.timer = null;
       this.letNextGo();
-    }, this.nextCall - Date.now());
+    }, this.nextCall - performance.now());
   }
 
   private async send(url: URL, signal?: AbortSignal): Promise<Response> {

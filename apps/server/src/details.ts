@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { BackgroundJob, Failures, GIVE_UP_AFTER } from "./background.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
@@ -74,6 +74,11 @@ export class DetailsFinder extends BackgroundJob {
     // Its ID stays too: Discogs answers with another one after merging two entries, and that one can be here already.
     const { source: _source, sourceId: _sourceId, ...facts } = details;
     await db.batch([
+      // Discogs can have moved it to another album since the import. That one has its own first year.
+      db
+        .update(releases)
+        .set({ originalYear: null, originalYearCheckedAt: null })
+        .where(and(eq(releases.id, id), sql`${releases.albumId} is not ${facts.albumId}`)),
       db
         .update(releases)
         .set({ ...facts, detailsPending: false, fetchedAt: new Date().toISOString() })

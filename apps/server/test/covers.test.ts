@@ -177,6 +177,28 @@ describe("finding a cover", () => {
     expect(new Set(calls.map(({ url }) => url.host))).toEqual(new Set(["musicbrainz.org", "coverartarchive.org"]));
   });
 
+  it("stops when nobody answers, and starts with the others the next time", async () => {
+    const { find, database, calls } = await finder({ "musicbrainz.org": new Error("no route") }, { source: "manual", sourceId: null });
+    for (let i = 0; i < 9; i++) await database.db.insert(releases).values({ ...release, title: `Title ${i}`, source: "manual" });
+    await find.run();
+    expect(calls).toHaveLength(3);
+    await find.run();
+    const asked = calls.map(({ url }) => /Title \d/.exec(url.searchParams.get("query") ?? "")?.[0]);
+    expect(asked).toEqual(["Title 8", "Title 7", "Title 6", "Title 5", "Title 4", "Title 3"]);
+  });
+
+  it("looks again for a cover whose file is gone, as after restoring an older database", async () => {
+    const answers = { "discogs.com/release/900": { relations: [{ release: { id: PRESSING } }] }, "/front-": jpeg(picture(20, 60, 160)) };
+    const { find, saved, store } = await finder(answers, {
+      cover: `${"a".repeat(32)}.jpg`,
+      thumb: `${"b".repeat(32)}.jpg`,
+      coverCheckedAt: "2026-01-01T00:00:00Z",
+    });
+    find.start();
+    await vi.waitFor(async () => expect(await store.read((await saved()).cover ?? "")).not.toBeNull());
+    find.stop();
+  });
+
   it("clears out files no record uses when it starts", async () => {
     const { find, store, dir, database } = await finder({}, { coverCheckedAt: "2026-01-01T00:00:00Z" });
     const [cover, thumb] = [await store.save(picture(1, 2, 3)), await store.save(picture(3, 2, 1))];

@@ -419,6 +419,19 @@ describe("the details of imported records", () => {
     expect((await database.db.select().from(releases).get())?.coverCheckedAt).not.toBeNull();
   });
 
+  it("ask for the first year again when Discogs moved it to another album", async () => {
+    const original = async (master: number) => {
+      const { database, lookups, review, add } = await server([item(1, { release: 900, master })]);
+      await review();
+      await add();
+      await database.db.update(releases).set({ originalYear: 1960, originalYearCheckedAt: "2026-01-01T00:00:00.000Z" });
+      await new DetailsFinder({ db: database.db, lookups }).run();
+      return database.db.select().from(releases).get();
+    };
+    expect(await original(70)).toMatchObject({ albumId: "70", originalYear: 1960, originalYearCheckedAt: expect.any(String) });
+    for (const other of [71, 0]) expect(await original(other)).toMatchObject({ albumId: "70", originalYear: null, originalYearCheckedAt: null });
+  });
+
   it("aren't held up by records that always fail or can't be read", async () => {
     const failing = new Response("", { status: 500 });
     const { database, lookups, review, add, records } = await server(
