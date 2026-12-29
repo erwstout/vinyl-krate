@@ -68,6 +68,11 @@ export class Lookups {
     return (await this.discogs())?.cover(id, signal) ?? null;
   }
 
+  /** The address at Discogs of a photo of who made this pressing, or null without a token. */
+  async discogsArtistPhoto(releaseId: string, signal: AbortSignal = lookupDeadline()): Promise<string | null> {
+    return (await this.discogs())?.artistPhoto(releaseId, signal) ?? null;
+  }
+
   async discogsStatus(): Promise<DiscogsStatus> {
     return { username: (await getSetting(this.db, "discogs"))?.username ?? null };
   }

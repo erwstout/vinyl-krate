@@ -1,4 +1,4 @@
-import { type Copy, lookupSourceNames, type RecordPage, sortName } from "@vinylkrate/shared";
+import { artistKey, type Copy, isSomeone, lookupSourceNames, type RecordPage } from "@vinylkrate/shared";
 import { Button, color, Icon, IconButton, radius, space, Text } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { sortRecords } from "../collection.ts";
 import { circleIn, Cover } from "../Cover.tsx";
 import { bySide, count, formatDate, formatPrice, known, playingTime } from "../format.ts";
+import { useOpenArtist } from "../openArtist.ts";
 import { useDiscogsCover, useRecord, useRecords } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
 
@@ -17,6 +18,7 @@ export function RecordScreen() {
 
 function RecordDetails({ record }: { record: RecordPage }) {
   const router = useRouter();
+  const openArtist = useOpenArtist();
   const { width } = useWindowDimensions();
   const { id, title, artist, copies, tracks } = record;
   const discogsCover = useDiscogsCover(id, record.cover === null && !record.coverPending && record.source === "discogs");
@@ -36,9 +38,18 @@ function RecordDetails({ record }: { record: RecordPage }) {
           <Text variant="title" style={styles.title}>
             {title}
           </Text>
-          <Text variant="label" style={styles.artist}>
-            {artist}
-          </Text>
+          {isSomeone(artist) ? (
+            <Pressable role="link" aria-label={`${artist}, artist page`} onPress={() => openArtist(artist)} hitSlop={10} style={styles.artistLink}>
+              <Text variant="label" style={styles.artist}>
+                {artist}
+              </Text>
+              <Icon name="forward" size={16} strokeWidth={2.2} />
+            </Pressable>
+          ) : (
+            <Text variant="label" style={styles.artist}>
+              {artist}
+            </Text>
+          )}
           <Text style={styles.soft}>{facts.map((fact) => `${fact}.`).join(" ")}</Text>
         </View>
         <Section title={copies.length === 1 ? "Your copy" : `Your ${count(copies.length, "copy", "copies")}`}>
@@ -166,9 +177,9 @@ function MoreByArtist({ record }: { record: RecordPage }) {
   const { width } = useWindowDimensions();
   const { data: records = [] } = useRecords();
   const size = (width - 40 - 10) / 2;
-  const artist = sortName(record.artist);
+  const artist = artistKey(record.artist);
   const more = sortRecords(
-    records.filter((other) => other.id !== record.id && sortName(other.artist) === artist),
+    records.filter((other) => other.id !== record.id && artistKey(other.artist) === artist),
     "year",
   );
   if (more.length === 0) return null;
@@ -220,7 +231,8 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
   what: { gap: space.xs },
   title: { fontSize: 44, lineHeight: 46, letterSpacing: -1.4 },
-  artist: { fontSize: 17, lineHeight: 24 },
+  artistLink: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.xs },
+  artist: { flexShrink: 1, fontSize: 17, lineHeight: 24 },
   soft: { color: "rgba(243,241,234,.74)" },
   card: { padding: 16, gap: 10, borderRadius: radius.card, backgroundColor: color.paper },
   cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.s },

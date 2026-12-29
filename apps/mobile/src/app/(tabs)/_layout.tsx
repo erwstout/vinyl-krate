@@ -13,6 +13,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Protected guard={home !== null}>
+        <Tabs.Screen name="artists" />
         <Tabs.Screen name="wantlist" />
       </Tabs.Protected>
     </Tabs>

@@ -14,6 +14,7 @@ import {
 import { type Context, Hono } from "hono";
 import type { AppOptions } from "./app.ts";
 import type { Env } from "./caller.ts";
+import type { CoverStore } from "./covers.ts";
 import { lookupDeadline } from "./lookups.ts";
 import { addCopy, addRecord, deleteCopy, getRecord, listRecords, updateCopy } from "./records.ts";
 import { jsonBody, pathParams, queryParams } from "./validate.ts";
@@ -57,14 +58,30 @@ export function collectionRoutes({ database: { db }, lookups, covers, onRecordAd
       await deleteCopy(db, c.req.valid("param").id);
       return c.body(null, 204);
     })
-    .get("/covers/:name", async (c) => {
-      const cover = await covers.read(c.req.param("name"));
-      if (!cover) return c.json({ error: "Not found" } satisfies ApiErrorBody, 404);
-      c.header("Content-Type", "image/jpeg");
-      // A name never gets other bytes.
-      c.header("Cache-Control", "private, max-age=31536000, immutable");
-      return c.body(cover);
-    });
+    .get("/covers/:name", (c) => storedPicture(c, covers, c.req.param("name")));
+}
+
+async function storedPicture(c: Context, store: CoverStore, name: string) {
+  const picture = await store.read(name);
+  if (!picture) return c.json({ error: "Not found" } satisfies ApiErrorBody, 404);
+  c.header("Content-Type", "image/jpeg");
+  // A name never gets other bytes.
+  c.header("Cache-Control", "private, max-age=31536000, immutable");
+  return c.body(picture);
+}
+
+/** Photos of the artists. Who they are, the phone knows from the records. */
+export function artistRoutes({ database: { db }, lookups, photos, photoStore }: AppOptions) {
+  return (
+    new Hono<Env>()
+      .get("/artists/photos", async (c) => c.json(await photos.list()))
+      .get("/artists/photos/:name", (c) => storedPicture(c, photoStore, c.req.param("name")))
+      // By one of their records, which is how Discogs knows who they are.
+      .get("/records/:id/discogs-artist", recordId, async (c) => {
+        const { source, sourceId } = await getRecord(db, c.req.valid("param").id);
+        return c.json({ url: source === "discogs" && sourceId ? await lookups.discogsArtistPhoto(sourceId, whileWaiting(c)) : null });
+      })
+  );
 }
 
 /** The records someone is looking for. */

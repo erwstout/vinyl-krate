@@ -15,11 +15,13 @@ export interface CoverProps {
   artist: string;
   /** Width and height. */
   size: number;
+  /** Leaves the title and artist off the paper sleeve. */
+  plain?: boolean;
   style?: StyleProp<ViewStyle & ImageStyle>;
 }
 
 /** A record's front cover, or a plain paper sleeve when there is none or it can't load. */
-export function Cover({ source, title, artist, size, style }: CoverProps) {
+export function Cover({ source, title, artist, size, plain, style }: CoverProps) {
   const { home } = useConnection();
   /** The one that couldn't load: another one gets its own chance. */
   const [failed, setFailed] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function Cover({ source, title, artist, size, style }: CoverProps) {
   }, [failed, stored]);
   const alt = `${title} by ${artist}, front cover`;
   const box = [{ width: size, height: size, backgroundColor: color.surface }, style];
-  if (source === null || source === failed) return <Sleeve title={title} artist={artist} size={size} style={style} />;
+  if (source === null || source === failed) return <Sleeve title={title} artist={artist} size={size} plain={plain} style={style} />;
   if (stored) return <ServerImage home={home} path={source} alt={alt} style={box} onError={() => setFailed(source)} />;
   // Not on the phone's disk: Discogs' pictures may not be kept.
   return <Image source={source} alt={alt} style={box} cachePolicy="memory" onError={() => setFailed(source)} />;
@@ -57,9 +59,11 @@ const papers = [
 /** Always the same paper for the same record. */
 const paperFor = (title: string) => papers[[...title].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % papers.length]!;
 
-function Sleeve({ title, artist, size, style }: Omit<CoverProps, "source">) {
+function Sleeve({ title, artist, size, plain = false, style }: Omit<CoverProps, "source">) {
   const { paper, label } = paperFor(title);
   const circle = circleIn(size);
+  // On a small one only the hole is readable.
+  const written = size >= 90 && !plain;
   const text = { fontSize: Math.max(9, size * 0.095), lineHeight: Math.max(11, size * 0.115) };
   return (
     <View
@@ -67,8 +71,7 @@ function Sleeve({ title, artist, size, style }: Omit<CoverProps, "source">) {
       aria-label={`${title} by ${artist}, no cover`}
       style={[styles.sleeve, { width: size, height: size, backgroundColor: paper, padding: size * 0.06 }, style]}
     >
-      {/* On a small one only the hole is readable. */}
-      {size >= 90 && (
+      {written && (
         <Text numberOfLines={2} style={[styles.sleeveText, styles.sleeveTitle, text]}>
           {title}
         </Text>
@@ -80,7 +83,7 @@ function Sleeve({ title, artist, size, style }: Omit<CoverProps, "source">) {
           </View>
         </View>
       </View>
-      {size >= 90 && (
+      {written && (
         <Text numberOfLines={1} style={[styles.sleeveText, text]}>
           {artist}
         </Text>

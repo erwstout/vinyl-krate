@@ -22,7 +22,7 @@ const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 
-/** Covers on disk. Always JPEG, which is what the Cover Art Archive's smaller sizes are. */
+/** Covers or artist photos on disk. Always JPEG, which is what the Cover Art Archive's smaller sizes and nearly all photos are. */
 export class CoverStore {
   private readonly dir: string;
 
@@ -125,7 +125,7 @@ export class CoverFinder {
   private async find(release: Release): Promise<{ cover: string; thumb: string; color: string | null } | null> {
     const { store } = this.options;
     let failed: SourceError | null = null;
-    for await (const subject of this.subjects(release)) {
+    for await (const subject of coverSubjects(this.options.musicBrainz, release)) {
       try {
         const [large, small] = await Promise.all([this.download(subject, 1200), this.download(subject, 500)]);
         if (!small) continue;
@@ -141,49 +141,10 @@ export class CoverFinder {
     return null;
   }
 
-  /** Where this record's cover may be, the exact pressing before the album. */
-  private async *subjects(release: Release): AsyncGenerator<CoverSubject> {
-    const { musicBrainz } = this.options;
-    const { source, sourceId, albumId, barcodes, artist, title } = release;
-    if (source === "musicbrainz") {
-      if (sourceId) yield { type: "release", id: sourceId };
-      if (albumId) yield { type: "release-group", id: albumId };
-      return;
-    }
-    if (source === "discogs") {
-      const pressing = sourceId && (await musicBrainz.fromDiscogs("release", sourceId));
-      if (pressing) yield pressing;
-      const album = albumId && (await musicBrainz.fromDiscogs("master", albumId));
-      if (album) yield album;
-      if (barcodes[0]) {
-        const [match] = await musicBrainz.searchBarcode(barcodes[0]);
-        if (match) yield { type: "release", id: match.sourceId };
-      }
-    }
-    const album = await musicBrainz.album(artist, title);
-    if (album) yield album;
-  }
-
   /** The front cover, or null when there is none. */
-  private async download({ type, id }: CoverSubject, size: 500 | 1200): Promise<Uint8Array | null> {
-    const { fetch: fetchImpl = fetch } = this.options;
-    try {
-      const res = await fetchImpl(`${COVER_ART_ARCHIVE}/${type}/${id}/front-${size}`, {
-        headers: { "User-Agent": USER_AGENT },
-        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-      });
-      if (res.ok) {
-        const bytes = await readBytes(res, MAX_BYTES[size]);
-        return isJpeg(bytes) ? bytes : null;
-      }
-      await res.body?.cancel();
-      // Not there, or taken down. Asking again wouldn't change that.
-      if (res.status < 500 && res.status !== 408 && res.status !== 429) return null;
-      throw new SourceError(`The Cover Art Archive answered with an error (${res.status})`, res.status);
-    } catch (err) {
-      if (err instanceof TooLargeError) return null;
-      throw err instanceof SourceError ? err : new SourceError("The Cover Art Archive didn't answer");
-    }
+  private download({ type, id }: CoverSubject, size: 500 | 1200): Promise<Uint8Array | null> {
+    const url = `${COVER_ART_ARCHIVE}/${type}/${id}/front-${size}`;
+    return downloadJpeg(url, { from: "The Cover Art Archive", maxBytes: MAX_BYTES[size], fetch: this.options.fetch });
   }
 
   private async removeUnused(): Promise<void> {
@@ -193,5 +154,50 @@ export class CoverFinder {
       .from(releases)
       .where(or(gt(releases.cover, ""), gt(releases.thumb, "")));
     await store.keepOnly(new Set(rows.flatMap(({ cover, thumb }) => [cover, thumb]).filter((name) => name !== null)));
+  }
+}
+
+/** What MusicBrainz may know this record as, the exact pressing before the album. */
+export async function* coverSubjects(
+  musicBrainz: MusicBrainz,
+  { source, sourceId, albumId, barcodes, artist, title }: Pick<Release, "source" | "sourceId" | "albumId" | "barcodes" | "artist" | "title">,
+): AsyncGenerator<CoverSubject> {
+  if (source === "musicbrainz") {
+    if (sourceId) yield { type: "release", id: sourceId };
+    if (albumId) yield { type: "release-group", id: albumId };
+    return;
+  }
+  if (source === "discogs") {
+    const pressing = sourceId && (await musicBrainz.fromDiscogs("release", sourceId));
+    if (pressing) yield pressing;
+    const album = albumId && (await musicBrainz.fromDiscogs("master", albumId));
+    if (album) yield album;
+    if (barcodes[0]) {
+      const [match] = await musicBrainz.searchBarcode(barcodes[0]);
+      if (match) yield { type: "release", id: match.sourceId };
+    }
+  }
+  const album = await musicBrainz.album(artist, title);
+  if (album) yield album;
+}
+
+/** A picture to keep, or null when it isn't there or isn't a JPEG. Throws a SourceError when another try could work. */
+export async function downloadJpeg(
+  url: string,
+  { from, maxBytes, fetch: fetchImpl = fetch }: { from: string; maxBytes: number; fetch?: typeof fetch },
+): Promise<Uint8Array | null> {
+  try {
+    const res = await fetchImpl(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    if (res.ok) {
+      const bytes = await readBytes(res, maxBytes);
+      return isJpeg(bytes) ? bytes : null;
+    }
+    await res.body?.cancel();
+    // Not there, or taken down. Asking again wouldn't change that.
+    if (res.status < 500 && res.status !== 408 && res.status !== 429) return null;
+    throw new SourceError(`${from} answered with an error (${res.status})`, res.status);
+  } catch (err) {
+    if (err instanceof TooLargeError) return null;
+    throw err instanceof SourceError ? err : new SourceError(`${from} didn't answer`);
   }
 }

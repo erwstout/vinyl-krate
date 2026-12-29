@@ -23,7 +23,7 @@ In the app: Settings → **Import from Discogs**. It uses the token from step 4,
 
 ## Backups
 
-Home Assistant's backups include your whole collection, with the covers and your Discogs token. VinylKrate stops for a moment while one is made. It also keeps its own nightly copies of the database for a week.
+Home Assistant's backups include your whole collection, with the covers, the artist photos and your Discogs token. VinylKrate stops for a moment while one is made. It also keeps its own nightly copies of the database for a week.
 
 Uninstalling VinylKrate can delete its data. Make a backup first.
 

@@ -3,6 +3,8 @@ import {
   type AddRecord,
   type AddWant,
   type Album,
+  type ArtistPhotos,
+  artistPhotosSchema,
   albumPressingsSchema,
   type CollectionRecord,
   type CopyFields,
@@ -71,6 +73,30 @@ export function useDiscogsCover(id: number, enabled: boolean) {
   });
 }
 
+const photosByArtist = ({ photos }: ArtistPhotos) => new Map(photos.map((photo) => [photo.artist, photo]));
+
+/** The photos of the artists in the collection, by their key. */
+export function useArtistPhotos() {
+  const { api } = useConnection();
+  return useQuery({
+    queryKey: ["artist-photos"],
+    queryFn: () => read(api.artists.photos.$get(), artistPhotosSchema),
+    select: photosByArtist,
+    refetchInterval: ({ state: { data } }) => (data?.searching ? 15 * SECOND : false),
+  });
+}
+
+/** The address of Discogs' photo of who made a record. */
+export function useDiscogsArtist(recordId: number | undefined, enabled: boolean) {
+  const { api } = useConnection();
+  return useQuery({
+    queryKey: ["discogs-artist", recordId],
+    queryFn: () => read(api.records[":id"]["discogs-artist"].$get({ param: { id: String(recordId) } }), liveCoverSchema),
+    enabled: enabled && recordId !== undefined,
+    staleTime: 60 * MINUTE,
+  });
+}
+
 export type LookupQuery = { q: string } | { barcode: string };
 
 export const lookupOptions = (api: Api, query: LookupQuery) => ({
@@ -107,7 +133,7 @@ function useCollectionChange<Input, Result>(change: (api: Api, input: Input) => 
   return useMutation({
     mutationFn: (input: Input) => change(api, input),
     onSuccess: () => {
-      for (const key of ["records", "wants"]) void queries.invalidateQueries({ queryKey: [key] });
+      for (const key of ["records", "wants", "artist-photos"]) void queries.invalidateQueries({ queryKey: [key] });
     },
   });
 }
@@ -170,6 +196,7 @@ export function useSetDiscogsToken() {
   return useMutation({
     mutationFn: (token: string | null) => done(token === null ? api.settings.discogs.$delete() : api.settings.discogs.$put({ json: { token } })),
     // Lookups can find other things now.
-    onSuccess: () => Promise.all(["discogs", "discogs-cover", "lookup", "pressings"].map((key) => queries.invalidateQueries({ queryKey: [key] }))),
+    onSuccess: () =>
+      Promise.all(["discogs", "discogs-cover", "discogs-artist", "lookup", "pressings"].map((key) => queries.invalidateQueries({ queryKey: [key] }))),
   });
 }

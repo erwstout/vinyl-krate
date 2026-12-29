@@ -1,4 +1,4 @@
-import type { Condition, Detail, Source, Track } from "@vinylkrate/shared";
+import type { Condition, Detail, PhotoCredit, Source, Track } from "@vinylkrate/shared";
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -79,4 +79,17 @@ export const wants = sqliteTable("wants", {
   maxCents: integer("max_cents"),
   notes: text("notes"),
   addedAt: text("added_at").notNull().default(now),
+});
+
+/** The artists whose photo was looked for. Without a photo: there was none. */
+export const artists = sqliteTable("artists", {
+  /** See artistKey: it is what records of the same artist share. */
+  key: text("key").primaryKey(),
+  /** Stored names of the photo, large and small. */
+  photo: text("photo"),
+  thumb: text("thumb"),
+  credit: text("credit", { mode: "json" }).$type<PhotoCredit>(),
+  /** Their newest record at the time. A newer one can tell who they are when the others couldn't. */
+  newestReleaseId: integer("newest_release_id").notNull(),
+  checkedAt: text("checked_at").notNull().default(now),
 });

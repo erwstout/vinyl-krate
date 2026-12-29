@@ -16,6 +16,7 @@ export const useTabBarSpace = (): number => useSafeAreaInsets().bottom + HEIGHT 
 /** By route name. */
 const tabs: Record<string, { label: string; icon: IconName }> = {
   index: { label: "Collection", icon: "crate" },
+  artists: { label: "Artists", icon: "artist" },
   wantlist: { label: "Wantlist", icon: "bookmark" },
 };
 

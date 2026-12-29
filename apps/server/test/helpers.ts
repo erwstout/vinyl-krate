@@ -8,6 +8,8 @@ import { CoverStore } from "../src/covers.ts";
 import { DiscogsImporter } from "../src/discogsImport.ts";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
 import { Lookups } from "../src/lookups.ts";
+import { PhotoFinder } from "../src/photos.ts";
+import { Wikimedia } from "../src/sources/wikimedia.ts";
 
 export const migrationsDir = fileURLToPath(new URL("../drizzle", import.meta.url));
 const assetsDir = fileURLToPath(new URL("../assets", import.meta.url));
@@ -33,8 +35,10 @@ export async function testApp({ fetch, ...options }: Partial<AppOptions> & { fet
   const database = options.database ?? (await testDatabase());
   const lookups = new Lookups(database.db, { fetch: fetch ?? fakeFetch({}).fetch, minIntervalMs: 0 });
   const covers = new CoverStore(temporaryFolder());
+  const photoStore = new CoverStore(temporaryFolder());
+  const photos = new PhotoFinder({ db: database.db, store: photoStore, musicBrainz: lookups.musicBrainz, wikimedia: new Wikimedia({ minIntervalMs: 0 }) });
   const importer = new DiscogsImporter({ db: database.db, lookups, retryWaitMs: 0 });
-  return createApp({ database, lookups, covers, importer, assetsDir, homeAssistant: true, version: "1.2.3", ...options });
+  return createApp({ database, lookups, covers, photos, photoStore, importer, assetsDir, homeAssistant: true, version: "1.2.3", ...options });
 }
 
 type Answer = Response | Error | object | ((url: URL) => Response | object);

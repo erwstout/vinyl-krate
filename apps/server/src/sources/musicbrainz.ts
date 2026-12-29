@@ -45,6 +45,11 @@ const urlAnswer = z.object({
   relations: items(z.object({ release: opt(z.object({ id: mbid })), release_group: opt(z.object({ id: mbid })) })),
 });
 
+const creditsAnswer = z.object({ "artist-credit": list(z.object({ artist: opt(z.object({ id: mbid })) })) });
+const linksAnswer = z.object({ relations: items(z.object({ type: z.string(), ended: opt(z.boolean()), url: z.object({ resource: z.string() }) })) });
+/** Stands for "Various Artists". */
+const VARIOUS = "89ad4ac3-39f7-470e-963a-56509c546377";
+
 /** Something the Cover Art Archive may have a cover for. */
 export interface CoverSubject {
   type: "release" | "release-group";
@@ -112,6 +117,20 @@ export class MusicBrainz {
       if (relation.release_group) return { type: "release-group", id: relation.release_group.id };
     }
     return null;
+  }
+
+  /** The ID of who made this, the first when there are several. */
+  async artistOf({ type, id }: CoverSubject): Promise<string | null> {
+    const answer = await this.get(creditsAnswer, `${type}/${id}`, { inc: "artist-credits" });
+    const artist = answer?.["artist-credit"][0]?.artist?.id;
+    return artist && artist !== VARIOUS ? artist : null;
+  }
+
+  /** Where there may be a photo of an artist. */
+  async artistLinks(id: string): Promise<{ images: string[]; wikidataId: string | null }> {
+    const answer = await this.get(linksAnswer, `artist/${id}`, { inc: "url-rels" });
+    const links = (type: string) => (answer?.relations ?? []).filter((r) => r.type === type && !r.ended).map((r) => r.url.resource);
+    return { images: links("image"), wikidataId: /\/(Q\d+)$/.exec(links("wikidata")[0] ?? "")?.[1] ?? null };
   }
 
   /** The album with exactly this artist and title. Null when there are several: the wrong cover is worse than none. */
