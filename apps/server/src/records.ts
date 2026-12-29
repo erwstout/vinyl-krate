@@ -28,9 +28,10 @@ export const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` :
 const toCopy = ({ releaseId: _releaseId, discogsInstanceId: _discogsInstanceId, ...copy }: CopyRow): Copy => copy;
 
 function toRecord(row: ReleaseRow, rows: CopyRow[]): CollectionRecord {
-  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, detailsPending } = row;
+  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear, detailsPending } =
+    row;
   return {
-    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, detailsPending },
+    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear, detailsPending },
     cover: coverUrl(row.cover),
     thumb: coverUrl(row.thumb),
     coverPending: coverPending(

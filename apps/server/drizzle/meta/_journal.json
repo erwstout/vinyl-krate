@@ -36,6 +36,13 @@
       "when": 1798528989040,
       "tag": "0004_artist_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798530901777,
+      "tag": "0005_original_year",
+      "breakpoints": true
     }
   ]
 }

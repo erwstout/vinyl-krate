@@ -11,11 +11,11 @@ import { deleteUnusedReleases } from "./wants.ts";
 export async function listWants(db: Db): Promise<Want[]> {
   const rows = await db.select().from(wants).innerJoin(releases, eq(wants.releaseId, releases.id)).orderBy(desc(wants.addedAt), desc(wants.releaseId));
   return rows.flatMap(({ wants: { releaseId: _releaseId, ...want }, releases: row }) => {
-    const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color } = row;
+    const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear } = row;
     // Only looked-up pressings can be wanted.
     if (source === "manual" || sourceId === null) return [];
     return {
-      ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color },
+      ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, originalYear },
       cover: coverUrl(row.cover),
       thumb: coverUrl(row.thumb),
       coverPending: coverPending(row.coverCheckedAt, [want.addedAt]),

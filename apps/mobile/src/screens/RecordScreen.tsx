@@ -3,9 +3,9 @@ import { Button, color, Icon, IconButton, radius, space, Text } from "@vinylkrat
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { sortRecords } from "../collection.ts";
+import { inReleaseOrder } from "../artists.ts";
 import { circleIn, Cover } from "../Cover.tsx";
-import { bySide, count, formatDate, formatPrice, known, playingTime } from "../format.ts";
+import { bySide, count, formatDate, formatPrice, known, playingTime, withOriginal } from "../format.ts";
 import { useOpenArtist } from "../openArtist.ts";
 import { useDiscogsCover, useRecord, useRecords } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
@@ -24,7 +24,7 @@ function RecordDetails({ record }: { record: RecordPage }) {
   const discogsCover = useDiscogsCover(id, record.cover === null && !record.coverPending && record.source === "discogs");
   const minutes = playingTime(tracks);
   const size = Math.min(300, width * 0.77);
-  const facts = [known(record.year, record.country), record.genres.join(", "), minutes === null ? "" : `${minutes} min`].filter(Boolean);
+  const facts = [withOriginal(known(record.year, record.country), record), record.genres.join(", "), minutes === null ? "" : `${minutes} min`].filter(Boolean);
 
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={[styles.screen, { backgroundColor: record.color ?? color.card }]}>
@@ -178,19 +178,16 @@ function MoreByArtist({ record }: { record: RecordPage }) {
   const { data: records = [] } = useRecords();
   const size = (width - 40 - 10) / 2;
   const artist = artistKey(record.artist);
-  const more = sortRecords(
-    records.filter((other) => other.id !== record.id && artistKey(other.artist) === artist),
-    "year",
-  );
+  const more = inReleaseOrder(records.filter((other) => other.id !== record.id && artistKey(other.artist) === artist));
   if (more.length === 0) return null;
   return (
     <Section title="More of theirs you own">
       <View style={styles.more}>
-        {more.map(({ id, title, artist: by, year, thumb }) => (
+        {more.map(({ id, title, artist: by, year, originalYear, thumb }) => (
           <Pressable key={id} role="link" onPress={() => router.push({ pathname: "/record/[id]", params: { id: String(id) } })} style={{ width: size }}>
             <Cover source={thumb} title={title} artist={by} size={size} style={styles.moreCover} />
             <Text variant="label">{title}</Text>
-            <Text style={styles.soft}>{year ?? ""}</Text>
+            <Text style={styles.soft}>{withOriginal(known(year), { year, originalYear })}</Text>
           </Pressable>
         ))}
       </View>

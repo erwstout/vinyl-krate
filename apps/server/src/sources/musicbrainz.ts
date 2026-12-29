@@ -108,6 +108,13 @@ export class MusicBrainz {
     };
   }
 
+  /** When an album first came out. */
+  async originalYear(album: string): Promise<number | null> {
+    return yearOf(
+      (await this.get(z.object({ "first-release-date": opt(z.string()) }), `release-group/${encodeURIComponent(album)}`, {}))?.["first-release-date"],
+    );
+  }
+
   /** What MusicBrainz knows as this Discogs release or master, if someone has linked them. */
   async fromDiscogs(kind: "release" | "master", id: string): Promise<CoverSubject | null> {
     const inc = kind === "release" ? "release-rels" : "release-group-rels";

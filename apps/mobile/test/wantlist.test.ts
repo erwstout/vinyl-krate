@@ -20,6 +20,7 @@ const want = (id: number, fields: Partial<Want> = {}): Want => ({
   thumb: null,
   color: null,
   coverPending: false,
+  originalYear: null,
   anyPressing: true,
   maxCents: null,
   notes: null,
@@ -56,6 +57,8 @@ describe("a want", () => {
     expect(lookingFor(want(1))).toBe("Any pressing");
     expect(lookingFor(want(1, { ...pink, maxCents: 3000 }))).toBe("Any pressing, up to 30");
     expect(lookingFor(want(1, { ...pink, anyPressing: false, maxCents: 2450 }))).toBe("2017, LP, Pink, up to 24.50");
+    expect(lookingFor(want(1, { ...pink, originalYear: 1974, anyPressing: false }))).toBe("2017, LP, Pink · originally 1974");
+    expect(lookingFor(want(1, { ...pink, originalYear: 1974 }))).toBe("Any pressing");
     expect(lookingFor(want(1, { anyPressing: false }))).toBe("This pressing only");
     expect(lookingFor(want(1, { notes: "First pressing only" }))).toBe("");
   });

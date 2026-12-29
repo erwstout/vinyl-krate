@@ -13,6 +13,7 @@ import { Lookups } from "./lookups.ts";
 import { PhotoFinder } from "./photos.ts";
 import { Wikimedia } from "./sources/wikimedia.ts";
 import { version } from "./version.ts";
+import { YearFinder } from "./years.ts";
 
 // Files VinylKrate makes are for its own user only: the database will hold API tokens.
 process.umask(0o077);
@@ -51,18 +52,22 @@ coverFinder.start();
 const photoStore = new CoverStore(config.photosDir);
 const photos = new PhotoFinder({ db: database.db, store: photoStore, musicBrainz: lookups.musicBrainz, wikimedia: new Wikimedia() });
 photos.start();
-const findPictures = () => {
+const years = new YearFinder({ db: database.db, lookups });
+years.start();
+/** What a new record still needs. */
+const findTheRest = () => {
+  void years.run();
   void coverFinder.run();
   void photos.run();
 };
-const detailsFinder = new DetailsFinder({ db: database.db, lookups, onFound: () => void coverFinder.run() });
+const detailsFinder = new DetailsFinder({ db: database.db, lookups, onFound: findTheRest });
 detailsFinder.start();
 const importer = new DiscogsImporter({
   db: database.db,
   lookups,
   onAdded: () => {
     void detailsFinder.run();
-    findPictures();
+    findTheRest();
   },
 });
 
@@ -73,7 +78,7 @@ const app = createApp({
   photos,
   photoStore,
   importer,
-  onRecordAdded: findPictures,
+  onRecordAdded: findTheRest,
   assetsDir: config.assetsDir,
   homeAssistant: config.homeAssistant,
 });
@@ -91,6 +96,7 @@ function shutdown(signal: string) {
   backups.stop();
   coverFinder.stop();
   photos.stop();
+  years.stop();
   detailsFinder.stop();
   server.close(() => {
     database.close();

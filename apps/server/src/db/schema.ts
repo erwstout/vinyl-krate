@@ -40,6 +40,10 @@ export const releases = sqliteTable(
     coverCheckedAt: text("cover_checked_at"),
     /** Imported with only the basics: the rest is still to be looked up. */
     detailsPending: integer("details_pending", { mode: "boolean" }).notNull().default(false),
+    /** When the album first came out, in whatever form. */
+    originalYear: integer("original_year"),
+    /** When that was last looked up, found or not. Null: still to do. */
+    originalYearCheckedAt: text("original_year_checked_at"),
     fetchedAt: text("fetched_at").notNull().default(now),
   },
   (t) => [uniqueIndex("releases_source_idx").on(t.source, t.sourceId)],

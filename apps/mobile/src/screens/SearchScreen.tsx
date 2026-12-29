@@ -9,7 +9,7 @@ import { type Artist, findArtist, listArtists } from "../artists.ts";
 import { useOpenArtist } from "../openArtist.ts";
 import { byAlbum } from "../collection.ts";
 import { Cover } from "../Cover.tsx";
-import { count, known, labelAndNumber, listed } from "../format.ts";
+import { count, known, labelAndNumber, listed, releaseYear, withOriginal } from "../format.ts";
 import type { Checked } from "../ownership.ts";
 import { type LookupQuery, useArtistPhotos, useLookup, useRecords } from "../queries.ts";
 import { Screen, Section, Waiting } from "../Screen.tsx";
@@ -146,7 +146,10 @@ function OwnAlbum({ records, onPress }: { records: CollectionRecord[]; onPress: 
   const first = records[0]!;
   const years = [...new Set(records.flatMap(({ year }) => year ?? []))].sort((a, b) => a - b).map(String);
   const copies = records.reduce((sum, record) => sum + record.copies.length, 0);
-  const facts = known(listed(years), count(copies, "copy", "copies"));
+  const oldest = [...records].sort((a, b) => releaseYear(a) - releaseYear(b))[0]!;
+  const pressed = records.flatMap(({ year }) => year ?? []);
+  const original = { year: pressed.length > 0 ? Math.min(...pressed) : null, originalYear: oldest.originalYear };
+  const facts = withOriginal(known(listed(years), count(copies, "copy", "copies")), original);
   return <Row cover={records.find(({ thumb }) => thumb)?.thumb ?? null} title={first.title} artist={first.artist} facts={facts} owned onPress={onPress} />;
 }
 

@@ -55,6 +55,11 @@ export class Lookups {
     return (await this.requireDiscogs()).release(id);
   }
 
+  /** When an album first came out, for work nobody is waiting for. Null when the source doesn't know. */
+  async originalYear(source: LookupSource, albumId: string): Promise<number | null> {
+    return (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).originalYear(albumId);
+  }
+
   /** Discogs with the owner's token, and who that is. */
   async ownDiscogs(): Promise<{ discogs: Discogs; username: string }> {
     const discogs = await this.requireDiscogs();

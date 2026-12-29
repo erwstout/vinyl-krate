@@ -1,6 +1,6 @@
 import { artistKey, type CollectionRecord, conditions, isSomeone, plainText, type Want } from "@vinylkrate/shared";
 import { byAlbum, compare } from "./collection.ts";
-import { count, listed } from "./format.ts";
+import { count, listed, releaseYear } from "./format.ts";
 
 export interface Artist {
   key: string;
@@ -34,17 +34,15 @@ export function findArtist(artists: Artist[], query: string): Artist | undefined
   return found.length === 1 ? found[0] : undefined;
 }
 
-const LAST = 9999;
-
-/** Their records in order of release. Pressings of one album stay together, at the year of the oldest. */
+/** Their records in order of release. Pressings of one album stay together, the oldest first. */
 export const inReleaseOrder = (records: CollectionRecord[]): CollectionRecord[] =>
-  byAlbum([...records].sort((a, b) => (a.year ?? LAST) - (b.year ?? LAST) || compare(plainText(a.title), plainText(b.title)))).flat();
+  byAlbum(
+    [...records].sort((a, b) => releaseYear(a) - releaseYear(b) || compare(plainText(a.title), plainText(b.title)) || (a.year ?? 9999) - (b.year ?? 9999)),
+  ).flat();
 
 /** What is wanted by them, in order of release. */
 export const wantsBy = (key: string, wants: Want[]): Want[] =>
-  wants
-    .filter(({ artist }) => artistKey(artist) === key)
-    .sort((a, b) => (a.year ?? LAST) - (b.year ?? LAST) || compare(plainText(a.title), plainText(b.title)));
+  wants.filter(({ artist }) => artistKey(artist) === key).sort((a, b) => releaseYear(a) - releaseYear(b) || compare(plainText(a.title), plainText(b.title)));
 
 /** "3 albums and 4 copies in your collection". */
 export function ownedText(records: CollectionRecord[]): string {

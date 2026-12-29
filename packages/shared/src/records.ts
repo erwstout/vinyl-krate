@@ -76,6 +76,8 @@ export const recordSchema = pressingFactsSchema.extend({
   color: z.string().nullable(),
   /** The server is looking for a cover right now, so asking again soon is worth it. */
   coverPending: z.boolean(),
+  /** When the album first came out, which is earlier than `year` for a repressing. Null: not known (yet). Servers before 0.3 don't say. */
+  originalYear: z.number().nullable().default(null),
   /** Imported, and its tracks and other details are still to come. Servers before 0.3 don't say. */
   detailsPending: z.boolean().default(false),
   /** Oldest first. */

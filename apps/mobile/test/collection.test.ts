@@ -29,6 +29,7 @@ const record = (id: number, fields: Partial<CollectionRecord> = {}): CollectionR
   thumb: null,
   color: null,
   coverPending: false,
+  originalYear: null,
   detailsPending: false,
   copies: [copy()],
   ...fields,

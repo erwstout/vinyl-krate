@@ -209,6 +209,11 @@ export class Discogs {
     return mainPicture((await this.get(z.object({ images }), `/artists/${artist}`, {}, signal))?.images);
   }
 
+  /** When an album first came out. */
+  async originalYear(album: string, signal?: AbortSignal): Promise<number | null> {
+    return yearOf((await this.get(z.object({ year: opt(z.number()) }), `/masters/${encodeURIComponent(album)}`, {}, signal))?.year);
+  }
+
   /** The names someone's collection uses. */
   async collectionNames(username: string): Promise<CollectionNames> {
     const path = `/users/${encodeURIComponent(username)}/collection`;

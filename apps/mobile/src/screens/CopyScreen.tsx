@@ -18,7 +18,7 @@ import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { type Chosen, useChecking } from "../Checking.tsx";
 import { choices } from "../collection.ts";
 import { Cover } from "../Cover.tsx";
-import { formatDate, formatPrice, known, parsePrice, toDate, toIso } from "../format.ts";
+import { formatDate, formatPrice, known, parsePrice, toDate, toIso, withOriginal } from "../format.ts";
 import { useAddCopy, useAddRecord, useDeleteCopy, useRecord, useRecords, useUpdateCopy } from "../queries.ts";
 import { Screen, useBackToTabs, Waiting } from "../Screen.tsx";
 
@@ -67,7 +67,10 @@ function GoneCopy() {
   );
 }
 
-const about = ({ title, artist, year, catalogNumber, cover }: RecordPage) => ({ title, artist, facts: known(year, catalogNumber), cover });
+const about = (record: RecordPage) => {
+  const { title, artist, year, catalogNumber, cover } = record;
+  return { title, artist, facts: withOriginal(known(year, catalogNumber), record), cover };
+};
 
 function AnotherCopy({ record }: { record: RecordPage }) {
   const add = useAddCopy();

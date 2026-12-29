@@ -1,6 +1,6 @@
 import { type Album, sameAlbum, sortName, type Want } from "@vinylkrate/shared";
 import { compare } from "./collection.ts";
-import { known, roundPrice } from "./format.ts";
+import { known, roundPrice, withOriginal } from "./format.ts";
 
 export const wantSorts = { store: "Like a store: genre, then artist", artist: "Artist", newest: "Newest first" } as const;
 export type WantSort = keyof typeof wantSorts;
@@ -33,7 +33,8 @@ export const pressingFacts = ({ year, country, format }: Pick<Want, "year" | "co
 /** "Any pressing, up to 30". A note can say more about which one, so with one there is no "any". */
 export function lookingFor(want: Want): string {
   const which = want.anyPressing ? want.notes === null && "Any pressing" : pressingFacts(want) || "This pressing only";
-  return known(which || null, want.maxCents === null ? null : `up to ${roundPrice(want.maxCents)}`);
+  const facts = known(which || null, want.maxCents === null ? null : `up to ${roundPrice(want.maxCents)}`);
+  return want.anyPressing ? facts : withOriginal(facts, want);
 }
 
 /** The want for this album, if it is on the wantlist. */

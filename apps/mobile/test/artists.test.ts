@@ -1,5 +1,6 @@
 import type { CollectionRecord, Copy, Want } from "@vinylkrate/shared";
 import { emptyCopy } from "@vinylkrate/shared";
+import { withOriginal } from "../src/format.ts";
 import { describe, expect, it } from "vitest";
 import { copiesText, findArtist, inReleaseOrder, listArtists, nameSize, ownedText, wantsBy } from "../src/artists.ts";
 
@@ -22,6 +23,7 @@ const record = (id: number, artist: string, fields: Partial<CollectionRecord> = 
   thumb: null,
   color: null,
   coverPending: false,
+  originalYear: null,
   detailsPending: false,
   copies: [copy()],
   ...fields,
@@ -63,6 +65,14 @@ describe("an artist's page", () => {
 
   it("has the records in order of release, with the pressings of an album together", () => {
     expect(inReleaseOrder(records).map(({ id }) => id)).toEqual([4, 2, 1, 3]);
+  });
+
+  it("puts a repressing at the year its album first came out", () => {
+    const reissue = record(5, "Marla Quist", { title: "Small Hours", year: 2020, originalYear: 1979 });
+    expect(inReleaseOrder([...records, reissue]).map(({ id }) => id)).toEqual([4, 2, 5, 1, 3]);
+    expect(withOriginal("2020, UK", reissue)).toBe("2020, UK · originally 1979");
+    expect(withOriginal("", { year: null, originalYear: 1979 })).toBe("originally 1979");
+    for (const originalYear of [2020, 2021, null]) expect(withOriginal("2020", { year: 2020, originalYear })).toBe("2020");
   });
 
   it("counts albums and copies", () => {

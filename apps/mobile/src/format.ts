@@ -10,6 +10,15 @@ export const listed = (parts: string[]): string => (parts.length < 2 ? (parts[0]
 export const known = (...parts: (string | number | null | undefined)[]): string =>
   parts.filter((part) => part !== null && part !== undefined && part !== "").join(", ");
 
+type Years = Pick<CollectionRecord, "year" | "originalYear">;
+
+/** Adds when the album first came out to the facts of a repressing: "2014, UK · originally 1974". */
+export const withOriginal = (facts: string, { year, originalYear }: Years): string =>
+  originalYear !== null && (year === null || originalYear < year) ? [facts, `originally ${originalYear}`].filter(Boolean).join(" · ") : facts;
+
+/** When the album first came out, as far as is known. Unknown is after everything else. */
+export const releaseYear = ({ year, originalYear }: Years): number => Math.min(year ?? 9999, originalYear ?? 9999);
+
 /** "Fathom FTH-1021". */
 export const labelAndNumber = ({ label, catalogNumber }: Pick<CollectionRecord, "label" | "catalogNumber">): string =>
   [label, catalogNumber].filter(Boolean).join(" ");

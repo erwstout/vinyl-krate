@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
 import { copiesText, inReleaseOrder, listArtists, nameSize, ownedText, wantsBy } from "../artists.ts";
 import { Cover } from "../Cover.tsx";
-import { known } from "../format.ts";
+import { known, withOriginal } from "../format.ts";
 import { useArtistPhotos, useDiscogsArtist, useRecords, useWants } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
 
@@ -77,14 +77,15 @@ export function ArtistScreen() {
 
 function Owned({ record }: { record: CollectionRecord }) {
   const router = useRouter();
-  const { id, title, artist, thumb, year } = record;
+  const { id, title, artist, thumb } = record;
+  const years = withOriginal(known(record.year), record);
   return (
     <Pressable role="link" onPress={() => router.push({ pathname: "/record/[id]", params: { id: String(id) } })} style={styles.owned}>
       <Cover source={thumb} title={title} artist={artist} size={132} />
       <View style={styles.ownedText}>
-        {year !== null && (
+        {years !== "" && (
           <Text variant="small" tone="muted">
-            {year}
+            {years}
           </Text>
         )}
         <Text variant="heading" numberOfLines={3} style={styles.recordTitle}>
@@ -109,7 +110,7 @@ function Wanted({ want }: { want: Want }) {
           {title}
         </Text>
         <Text variant="small" tone="muted" numberOfLines={1}>
-          {known(year, label)}
+          {withOriginal(known(year, label), want)}
         </Text>
       </View>
     </Pressable>

@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Cover } from "../Cover.tsx";
-import { formatPrice, known, labelAndNumber, parsePrice } from "../format.ts";
+import { formatPrice, known, labelAndNumber, parsePrice, withOriginal } from "../format.ts";
 import { useDeleteWant, useUpdateWant, useWants } from "../queries.ts";
 import { Screen, Waiting } from "../Screen.tsx";
 import { pressingFacts } from "../wantlist.ts";
@@ -77,7 +77,7 @@ function WantForm({ want }: { want: Want }) {
         </View>
         {!anyPressing && (
           <Text variant="small" tone="muted">
-            {known(pressingFacts(want), labelAndNumber(want)) || "Nothing more is known about this pressing."}
+            {withOriginal(known(pressingFacts(want), labelAndNumber(want)), want) || "Nothing more is known about this pressing."}
           </Text>
         )}
       </View>
