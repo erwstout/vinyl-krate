@@ -95,5 +95,5 @@ export function importRoutes({ importer }: AppOptions) {
   return new Hono<Env>()
     .get("/imports/discogs", async (c) => c.json(await importer.state()))
     .post("/imports/discogs", async (c) => c.json(await importer.start()))
-    .post("/imports/discogs/add", jsonBody(addImportSchema), async (c) => c.json(await importer.add(c.req.valid("json").chosen)));
+    .post("/imports/discogs/add", jsonBody(addImportSchema), async (c) => c.json(await importer.add(c.req.valid("json"))));
 }

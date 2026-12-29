@@ -6,6 +6,7 @@ import {
   conditionNames,
   conditions,
   emptyCopy,
+  MAX_NOTES,
   MAX_PAID_CENTS,
   type RecordPage,
 } from "@vinylkrate/shared";
@@ -194,7 +195,7 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
           </View>
         )}
       </View>
-      <TextField label="Notes" value={fields.notes ?? ""} onChangeText={(notes) => set({ notes })} multiline maxLength={5000} />
+      <TextField label="Notes" value={fields.notes ?? ""} onChangeText={(notes) => set({ notes })} multiline maxLength={MAX_NOTES} />
       {onDelete && <Button label="Delete this copy" variant="quiet" disabled={saving} onPress={onDelete} />}
     </Screen>
   );

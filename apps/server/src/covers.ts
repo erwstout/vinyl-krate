@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { oneAtATime } from "./background.ts";
 import { coverColor } from "./coverColor.ts";
 import type { Db } from "./db/client.ts";
@@ -112,10 +112,12 @@ export class CoverFinder {
       if (!release) continue;
       try {
         const found = await this.find(release);
+        const same = eq(releases.id, release.id);
         await db
           .update(releases)
           .set({ ...found, coverCheckedAt: new Date().toISOString() })
-          .where(eq(releases.id, release.id));
+          // Finding nothing says nothing when an import's details came in meanwhile: they can hold the barcode.
+          .where(found ? same : and(same, eq(releases.fetchedAt, release.fetchedAt)));
       } catch (err) {
         log.warn(`No answer yet about the cover for record ${release.id}: ${errorMessage(err)}`);
       }

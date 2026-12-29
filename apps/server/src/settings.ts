@@ -7,6 +7,11 @@ import { settings } from "./db/schema.ts";
 const settingSchemas = {
   /** The owner's personal access token, and whose it is. */
   discogs: z.object({ token: z.string(), username: z.string() }),
+  /**
+   * Every copy at Discogs that an import has dealt with, by instance ID. Also
+   * those deleted here since, so the next import asks before bringing one back.
+   */
+  discogsImported: z.array(z.number().int()),
 };
 type Settings = { [K in keyof typeof settingSchemas]: z.output<(typeof settingSchemas)[K]> };
 

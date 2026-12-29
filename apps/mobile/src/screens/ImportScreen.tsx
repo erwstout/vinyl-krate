@@ -2,7 +2,7 @@ import type { DiscogsImport, ImportChoice } from "@vinylkrate/shared";
 import { Button, Chip, color, font, IconButton, space, Text } from "@vinylkrate/ui";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Cover } from "../Cover.tsx";
@@ -28,9 +28,12 @@ function NoToken() {
 
 function Import() {
   const { mutate: start, isSuccess: started, error: startError } = useStartImport();
-  const { data: state } = useImport(started);
+  const add = useAddImport();
+  const { data: state, error, refetch } = useImport(started && !add.isSuccess);
   // What was read before may be old, so every visit reads it again.
   useEffect(() => start(), [start]);
+  // Before anything the server says now: it may have restarted, or someone else may be importing.
+  if (add.data) return <Added added={add.data.added} />;
   const problem = startError?.message ?? (started && state?.status === "failed" ? state.problem : null);
   if (problem !== null) {
     return (
@@ -39,33 +42,38 @@ function Import() {
       </Screen>
     );
   }
-  if (!started || !state || state.status === "failed") return <Waiting onRetry={start} />;
-  return state.status === "reading" ? <Reading state={state} /> : <Review state={state} />;
+  if (!started || !state || state.status === "failed") return <Waiting error={started ? error : null} onRetry={refetch} />;
+  return state.status === "reading" ? <Reading state={state} error={error} /> : <Review state={state} add={add} />;
 }
 
-function Reading({ state: { read, total } }: { state: Extract<DiscogsImport, { status: "reading" }> }) {
+function Reading({ state: { read, total }, error }: { state: Extract<DiscogsImport, { status: "reading" }>; error: Error | null }) {
   return (
     <Screen title="Reading your Discogs collection">
       <Text tone="muted">{total === null ? "Asking Discogs what you have." : `${read} of ${total} so far. Nothing is added yet.`}</Text>
-      <ActivityIndicator size="large" aria-label="Loading" />
+      {/* It keeps asking, so this goes away by itself. */}
+      {error ? (
+        <Text tone="danger" role="alert">
+          {error.message}
+        </Text>
+      ) : (
+        <ActivityIndicator size="large" aria-label="Loading" />
+      )}
     </Screen>
   );
 }
 
-function Review({ state }: { state: Extract<DiscogsImport, { status: "ready" }> }) {
-  const { total, ready, here, choices, unreadable, thumbs } = state;
+function Review({ state, add }: { state: Extract<DiscogsImport, { status: "ready" }>; add: ReturnType<typeof useAddImport> }) {
+  const { id, total, ready, here, choices, unreadable, thumbs } = state;
   const router = useRouter();
-  const add = useAddImport();
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
-  if (add.data) return <Added added={add.data.added} />;
 
   // Someone else can have added one meanwhile, and then it isn't a choice any more.
   const taken = choices.filter(({ instanceId }) => chosen.has(instanceId)).map(({ instanceId }) => instanceId);
   const adding = ready + taken.length;
   const all = taken.length === choices.length;
-  const toggle = (id: number) => {
+  const toggle = (instanceId: number) => {
     const next = new Set(chosen);
-    if (!next.delete(id)) next.add(id);
+    if (!next.delete(instanceId)) next.add(instanceId);
     setChosen(next);
   };
   const header = (
@@ -111,7 +119,7 @@ function Review({ state }: { state: Extract<DiscogsImport, { status: "ready" }> 
           </Text>
         )}
         {ready + choices.length > 0 ? (
-          <Button label={`Add ${count(adding, "record")}`} busy={add.isPending} disabled={adding === 0} onPress={() => add.mutate(taken)} />
+          <Button label={`Add ${count(adding, "record")}`} busy={add.isPending} disabled={adding === 0} onPress={() => add.mutate({ id, chosen: taken })} />
         ) : (
           <Button label="Done" onPress={() => router.back()} />
         )}
@@ -135,7 +143,7 @@ function Choice({ choice: { title, artist, thumb, reason }, chosen, onPress }: {
           {reason}
         </Text>
       </View>
-      <Chip label={chosen ? "Adding" : "Add"} selected={chosen} onPress={onPress} />
+      <Chip label={chosen ? "Adding" : "Add"} selected={chosen} aria-label={`Add ${title} by ${artist}`} onPress={onPress} />
     </View>
   );
 }
@@ -176,9 +184,10 @@ function Total({ name, value, accent = false }: { name: string; value: number; a
 /** Discogs gives the details of one record a second. */
 const minutesFor = (records: number) => Math.ceil((records * 1.1) / 60);
 
-function Added({ added }: { added: number }): ReactNode {
+function Added({ added }: { added: number }) {
   const back = useBackToCollection();
   return (
+    // Without a back button: the import behind it is done.
     <Screen title={`Added ${count(added, "record")}`} header={<View />} footer={<Button label="See your collection" onPress={back} />}>
       {added > 0 && (
         <Text tone="muted">
