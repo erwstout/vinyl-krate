@@ -1,5 +1,5 @@
 import type { LookupResult } from "@vinylkrate/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Lookups } from "../src/lookups.ts";
 import { USER_AGENT } from "../src/sources/client.ts";
 import { MusicBrainz } from "../src/sources/musicbrainz.ts";
@@ -30,6 +30,14 @@ describe("the Discogs token", () => {
     expect(await other.lookups.discogsStatus()).toEqual({ username: "erin" });
     await other.lookups.removeDiscogsToken();
     expect(await other.lookups.discogsStatus()).toEqual({ username: null });
+  });
+
+  it("is checked within the time the phone waits", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    await lookupsWith({});
+    expect(timeout).toHaveBeenCalled();
+    expect(Math.max(...timeout.mock.calls.map(([ms]) => ms))).toBeLessThan(15_000);
+    timeout.mockRestore();
   });
 
   it("goes to Discogs and nowhere else", async () => {

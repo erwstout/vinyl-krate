@@ -38,6 +38,9 @@ export function SettingsScreen() {
           MusicBrainz stands in when Discogs can’t help. Covers come from the Cover Art Archive.
         </Text>
       </Group>
+      <Group name="Your data">
+        <Row name="Import from Discogs" to="/import" />
+      </Group>
       <Button label="Log out" variant="quiet" onPress={confirm} />
     </Screen>
   );
@@ -52,7 +55,7 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-function Row({ name, value, to }: { name: string; value: string; to: Href }) {
+function Row({ name, value = "", to }: { name: string; value?: string; to: Href }) {
   const router = useRouter();
   return (
     <Pressable role="link" onPress={() => router.push(to)} style={styles.row}>

@@ -31,6 +31,32 @@ type AlbumOf = Pick<CollectionRecord | Album, "source" | "albumId" | "artist" | 
 export const sameAlbum = (a: AlbumOf, b: AlbumOf): boolean =>
   a.source === b.source && a.albumId !== null && b.albumId !== null ? a.albumId === b.albumId : albumKey(a) === albumKey(b);
 
+/** Answers whether any of many records is the same album as another, like `sameAlbum` with each of them, but fast for thousands. */
+export class AlbumIndex {
+  /** Source and album ID. */
+  private readonly ids = new Set<string>();
+  /** By name, the sources whose ID an album has. Null: one without an ID. */
+  private readonly names = new Map<string, Set<AlbumOf["source"] | null>>();
+
+  constructor(albums: Iterable<AlbumOf>) {
+    for (const album of albums) {
+      const { source, albumId } = album;
+      if (albumId !== null) this.ids.add(`${source} ${albumId}`);
+      const name = albumKey(album);
+      const sources = this.names.get(name) ?? new Set();
+      this.names.set(name, sources.add(albumId === null ? null : source));
+    }
+  }
+
+  has(album: AlbumOf): boolean {
+    const { source, albumId } = album;
+    if (albumId !== null && this.ids.has(`${source} ${albumId}`)) return true;
+    const sources = this.names.get(albumKey(album));
+    // With an ID from the same source on both sides, the name says nothing.
+    return sources !== undefined && (albumId === null || [...sources].some((other) => other !== source));
+  }
+}
+
 /** A catalog number without the spaces and dashes everyone writes differently. */
 const compact = (text: string) => plainText(text).replaceAll(" ", "");
 

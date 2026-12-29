@@ -12,6 +12,15 @@ Needs Home Assistant OS with version 2026.11 or newer, and a Home Assistant addr
 
 **Open web UI** and **Show in sidebar** only show a page that says VinylKrate is running. The collection is in the phone app.
 
+## Import your Discogs collection
+
+In the app: Settings → **Import from Discogs**. It uses the token from step 4, shows what it found and adds nothing until you say so.
+
+- Records you already added here are recognized. Repeats, other pressings of an album you have, CDs and records you imported and then deleted are left out unless you choose them.
+- Folders become crates. What VinylKrate has no field for, such as your rating and your own Discogs fields, goes in the notes. "Good Plus" becomes Good and "Fair" becomes Poor, with the original grade in the notes.
+- Tracks and other details follow in the background, about 55 records a minute. Covers take longer.
+- It is a copy, not a sync. Importing again later only adds what is new on Discogs.
+
 ## Backups
 
 Home Assistant's backups include your whole collection, with the covers and your Discogs token. VinylKrate stops for a moment while one is made. It also keeps its own nightly copies of the database for a week.

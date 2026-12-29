@@ -1,11 +1,14 @@
 import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  type AddImport,
   type AddRecord,
   type Album,
   albumPressingsSchema,
   type CollectionRecord,
   type CopyFields,
+  discogsImportSchema,
   discogsStatusSchema,
+  importedSchema,
   liveCoverSchema,
   type LookupResult,
   lookupResultSchema,
@@ -38,7 +41,7 @@ export function useRecord(id: number) {
   return useQuery({
     queryKey: ["records", id],
     queryFn: () => read(api.records[":id"].$get({ param: { id: String(id) } }), recordPageSchema),
-    refetchInterval: ({ state: { data } }) => whileCoverPending(data && [data], 5 * SECOND),
+    refetchInterval: ({ state: { data } }) => (data?.detailsPending ? 15 * SECOND : whileCoverPending(data && [data], 5 * SECOND)),
   });
 }
 
@@ -105,6 +108,32 @@ export const useUpdateCopy = () =>
   useCollectionChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
 
 export const useDeleteCopy = () => useCollectionChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+
+const IMPORT = ["discogs-import"];
+
+/** Makes the server read the owner's Discogs collection. It adds nothing yet. */
+export function useStartImport() {
+  const { api } = useConnection();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: () => read(api.imports.discogs.$post(), discogsImportSchema),
+    onSuccess: (state) => queries.setQueryData(IMPORT, state),
+  });
+}
+
+/** How far that is, while `enabled`. */
+export function useImport(enabled: boolean) {
+  const { api } = useConnection();
+  return useQuery({
+    queryKey: IMPORT,
+    queryFn: () => read(api.imports.discogs.$get(), discogsImportSchema),
+    enabled,
+    refetchInterval: ({ state: { data } }) => (data?.status === "reading" ? SECOND : false),
+  });
+}
+
+/** Adds what the person saw and chose. */
+export const useAddImport = () => useCollectionChange((api, json: AddImport) => read(api.imports.discogs.add.$post({ json }), importedSchema));
 
 /** Whose Discogs token the server has. */
 export function useDiscogs() {

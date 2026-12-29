@@ -3,6 +3,7 @@ export * from "./connection.ts";
 export * from "./dates.ts";
 export * from "./errors.ts";
 export * from "./health.ts";
+export * from "./imports.ts";
 export * from "./lookups.ts";
 export * from "./matching.ts";
 export * from "./records.ts";

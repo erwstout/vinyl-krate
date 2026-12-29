@@ -13,7 +13,7 @@ SplashScreen.preventAutoHideAsync();
 AppState.addEventListener("change", (state) => focusManager.setFocused(state === "active"));
 
 /** The screens that need a login. Logging out closes them. */
-const SCREENS = ["add", "search", "result", "pressing", "by-hand", "copy", "record/[id]", "settings", "discogs", "connection"];
+const SCREENS = ["add", "search", "result", "pressing", "by-hand", "copy", "record/[id]", "settings", "discogs", "import", "connection"];
 
 export default function Layout() {
   const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));

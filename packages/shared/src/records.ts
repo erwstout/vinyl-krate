@@ -26,6 +26,10 @@ const typed = (max: number) =>
 /** A million, in hundredths. */
 export const MAX_PAID_CENTS = 100_000_000;
 
+/** Characters. */
+export const MAX_CRATE = 100;
+export const MAX_NOTES = 5000;
+
 /** What someone can say about a copy they own. */
 export const copyFieldsSchema = z.object({
   recordCondition: z.enum(conditions).nullable(),
@@ -37,8 +41,8 @@ export const copyFieldsSchema = z.object({
   /** The store. */
   boughtAt: typed(200),
   /** Where it is kept. */
-  crate: typed(100),
-  notes: typed(5000),
+  crate: typed(MAX_CRATE),
+  notes: typed(MAX_NOTES),
 });
 export type CopyFields = z.infer<typeof copyFieldsSchema>;
 
@@ -76,6 +80,8 @@ export const recordSchema = pressingFactsSchema.extend({
   color: z.string().nullable(),
   /** The server is looking for a cover right now, so asking again soon is worth it. */
   coverPending: z.boolean(),
+  /** Imported, and its tracks and other details are still to come. Servers before 0.3 don't say. */
+  detailsPending: z.boolean().default(false),
   /** Oldest first. */
   copies: z.array(copySchema),
 });
