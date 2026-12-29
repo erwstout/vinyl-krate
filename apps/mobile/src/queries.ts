@@ -1,11 +1,12 @@
 import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type AddRecord,
-  type AddWant,
+  type ChangeWant,
   type Album,
   albumPressingsSchema,
   type CollectionRecord,
   type CopyFields,
+  type FoundPressing,
   discogsImportSchema,
   discogsStatusSchema,
   importedSchema,
@@ -16,7 +17,6 @@ import {
   type Pressing,
   recordPageSchema,
   recordsSchema,
-  type WantFields,
   wantsSchema,
   z,
 } from "@vinylkrate/shared";
@@ -101,7 +101,7 @@ export function useAlbumPressings({ source, albumId, artist }: Album, enabled: b
 }
 
 /** A change to the collection or the wantlist. What is added to the one can leave the other. It is done once it is saved: loading everything again goes on behind it. */
-function useCollectionChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
+function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
   const { api } = useConnection();
   const queries = useQueryClient();
   return useMutation({
@@ -112,24 +112,24 @@ function useCollectionChange<Input, Result>(change: (api: Api, input: Input) => 
   });
 }
 
-export const useAddRecord = () => useCollectionChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
+export const useAddRecord = () => useChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
 
 export const useAddCopy = () =>
-  useCollectionChange((api, { recordId, copy }: { recordId: number; copy: NewCopy }) =>
+  useChange((api, { recordId, copy }: { recordId: number; copy: NewCopy }) =>
     done(api.records[":id"].copies.$post({ param: { id: String(recordId) }, json: copy })),
   );
 
 export const useUpdateCopy = () =>
-  useCollectionChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
+  useChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
 
-export const useDeleteCopy = () => useCollectionChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+export const useDeleteCopy = () => useChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
 
-export const useAddWant = () => useCollectionChange((api, json: AddWant) => done(api.wants.$post({ json })));
+export const useAddWant = () => useChange((api, json: FoundPressing) => done(api.wants.$post({ json })));
 
 export const useUpdateWant = () =>
-  useCollectionChange((api, { id, fields }: { id: number; fields: WantFields }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })));
+  useChange((api, { id, fields }: { id: number; fields: ChangeWant }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })));
 
-export const useDeleteWant = () => useCollectionChange((api, id: number) => done(api.wants[":id"].$delete({ param: { id: String(id) } })));
+export const useDeleteWant = () => useChange((api, id: number) => done(api.wants[":id"].$delete({ param: { id: String(id) } })));
 
 const IMPORT = ["discogs-import"];
 
@@ -155,7 +155,7 @@ export function useImport(started: boolean) {
 }
 
 /** Adds what is ready, and of the choices those with these IDs. */
-export const useAddImport = () => useCollectionChange((api, chosen: number[]) => read(api.imports.discogs.add.$post({ json: { chosen } }), importedSchema));
+export const useAddImport = () => useChange((api, chosen: number[]) => read(api.imports.discogs.add.$post({ json: { chosen } }), importedSchema));
 
 /** Whose Discogs token the server has. */
 export function useDiscogs() {

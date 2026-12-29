@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { type AddWant, type CollectionRecord, type DiscogsImport, emptyCopy, type Want, type WantFields } from "@vinylkrate/shared";
+import { type CollectionRecord, type DiscogsImport, emptyCopy, type FoundPressing, type Want, type WantFields } from "@vinylkrate/shared";
 import { describe, expect, it, vi } from "vitest";
 import { discogsRelease, musicBrainzRelease } from "./fixtures.ts";
 import { fakeFetch, testApp } from "./helpers.ts";
 
 const TOKEN = "abcdefghijklmnopqrstuvwxyz";
-const ferry: AddWant = { source: "discogs", sourceId: "900" };
+const ferry: FoundPressing = { source: "discogs", sourceId: "900" };
 /** Another pressing of the same album. */
-const reissue: AddWant = { source: "discogs", sourceId: "901" };
-const glasshouse: AddWant = { source: "musicbrainz", sourceId: musicBrainzRelease.id };
+const reissue: FoundPressing = { source: "discogs", sourceId: "901" };
+const glasshouse: FoundPressing = { source: "musicbrainz", sourceId: musicBrainzRelease.id };
 const anyPressing: WantFields = { anyPressing: true, maxCents: null, notes: null };
 
 async function wantlist() {
@@ -45,8 +45,8 @@ async function wantlist() {
     get,
     calls,
     onRecordAdded,
-    want: (release: AddWant) => idFrom(send("POST", "/wants", release)),
-    own: (release: AddWant, id: string = randomUUID()) => idFrom(send("POST", "/records", { release, copy: { ...emptyCopy, id } })),
+    want: (release: FoundPressing) => idFrom(send("POST", "/wants", release)),
+    own: (release: FoundPressing, id: string = randomUUID()) => idFrom(send("POST", "/records", { release, copy: { ...emptyCopy, id } })),
     wants: () => get<Want[]>("/wants"),
     records: () => get<CollectionRecord[]>("/records"),
   };
@@ -83,6 +83,24 @@ describe("the wantlist", () => {
     // Its details went with it.
     await want(ferry);
     expect(calls.filter(({ url }) => url.pathname === "/releases/900")).toHaveLength(2);
+  });
+
+  it("can become another pressing, which can be wanted already", async () => {
+    const { send, want, wants } = await wantlist();
+    const id = await want(ferry);
+    const [{ addedAt } = { addedAt: "" }] = await wants();
+    const fields: WantFields = { anyPressing: false, maxCents: 2000, notes: "Mint" };
+    expect((await send("PUT", `/wants/${id}`, { ...fields, pressing: reissue })).status).toBe(204);
+    const [moved, ...none] = await wants();
+    expect(none).toEqual([]);
+    expect(moved).toMatchObject({ ...fields, sourceId: "901", year: 2014, addedAt });
+
+    const other = await want(ferry);
+    expect((await send("PUT", `/wants/${other}`, { ...anyPressing, pressing: reissue })).status).toBe(204);
+    expect(await wants()).toEqual([expect.objectContaining({ id: moved?.id, ...anyPressing })]);
+    expect((await send("PUT", `/wants/${other}`, { ...anyPressing, pressing: ferry })).status).toBe(404);
+    expect((await send("PUT", `/wants/${moved?.id}`, { ...anyPressing, pressing: { source: "discogs", sourceId: "404" } })).status).toBe(404);
+    expect(await wants()).toHaveLength(1);
   });
 
   it("refuses what makes no sense", async () => {

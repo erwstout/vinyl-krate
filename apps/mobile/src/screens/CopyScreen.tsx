@@ -1,14 +1,4 @@
-import {
-  type AddRecord,
-  type Condition,
-  type Copy,
-  type CopyFields,
-  conditionNames,
-  conditions,
-  emptyCopy,
-  MAX_PAID_CENTS,
-  type RecordPage,
-} from "@vinylkrate/shared";
+import { type AddRecord, type Condition, type Copy, type CopyFields, conditionNames, conditions, emptyCopy, type RecordPage } from "@vinylkrate/shared";
 import { Button, Chip, color, space, Text, TextField } from "@vinylkrate/ui";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { randomUUID } from "expo-crypto";
@@ -17,8 +7,8 @@ import { useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { type Chosen, useChecking } from "../Checking.tsx";
 import { choices } from "../collection.ts";
-import { Cover } from "../Cover.tsx";
-import { formatDate, formatPrice, known, parsePrice, toDate, toIso } from "../format.ts";
+import { Form, usePrice } from "../Form.tsx";
+import { formatDate, known, toDate, toIso } from "../format.ts";
 import { useAddCopy, useAddRecord, useDeleteCopy, useRecord, useRecords, useUpdateCopy } from "../queries.ts";
 import { Screen, useBackToTabs, Waiting } from "../Screen.tsx";
 
@@ -110,7 +100,6 @@ interface CopyFormProps {
 }
 
 function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProps) {
-  const router = useRouter();
   const { data: records = [] } = useRecords();
   // Made once, so trying again after a lost answer doesn't add a second copy.
   const [id] = useState(() => copy?.id ?? randomUUID());
@@ -119,16 +108,13 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
     const { id: _id, addedAt: _addedAt, ...own } = copy;
     return own;
   });
-  const [price, setPrice] = useState(formatPrice(fields.paidCents));
-  const [priceError, setPriceError] = useState<string | null>(null);
+  const price = usePrice(fields.paidCents);
   const set = (change: Partial<CopyFields>) => setFields((now) => ({ ...now, ...change }));
   const { crates } = choices(records);
 
   const save = () => {
-    const paidCents = parsePrice(price);
-    if (paidCents === undefined) return setPriceError("Only a number, such as 24.50");
-    if (paidCents !== null && paidCents > MAX_PAID_CENTS) return setPriceError("That is more than VinylKrate can keep");
-    onSave({ ...fields, paidCents, id });
+    const paidCents = price.read();
+    if (paidCents !== undefined) onSave({ ...fields, paidCents, id });
   };
   const pickDate = () =>
     DateTimePickerAndroid.open({
@@ -138,43 +124,12 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
     });
 
   return (
-    <Screen
-      header={
-        <View style={styles.header}>
-          <Button label="Cancel" variant="quiet" onPress={() => router.back()} style={styles.headerButton} />
-          <Button label="Save" busy={saving} onPress={save} style={styles.headerButton} />
-        </View>
-      }
-    >
-      {error && (
-        <Text tone="danger" role="alert">
-          {error.message}
-        </Text>
-      )}
-      <View style={styles.about}>
-        <Cover source={about.cover} title={about.title} artist={about.artist} size={112} />
-        <View style={styles.aboutText}>
-          <Text variant="title" style={styles.title}>
-            Your copy
-          </Text>
-          <Text tone="muted">{`${about.title}, ${about.artist}`}</Text>
-          {about.facts !== "" && <Text tone="muted">{about.facts}</Text>}
-        </View>
-      </View>
+    <Form about={about} heading="Your copy" lines={[`${about.title}, ${about.artist}`, about.facts]} saving={saving} error={error} onSave={save}>
       <Grades label="Record" value={fields.recordCondition} onChange={(recordCondition) => set({ recordCondition })} />
       <Grades label="Sleeve" value={fields.sleeveCondition} onChange={(sleeveCondition) => set({ sleeveCondition })} />
       <View style={styles.pair}>
         <View style={styles.half}>
-          <TextField
-            label="Paid"
-            value={price}
-            error={priceError}
-            inputMode="decimal"
-            onChangeText={(text) => {
-              setPrice(text);
-              setPriceError(null);
-            }}
-          />
+          <TextField label="Paid" {...price.field} />
         </View>
         <View style={[styles.half, styles.field]}>
           <Text variant="label">Bought on</Text>
@@ -196,7 +151,7 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
       </View>
       <TextField label="Notes" value={fields.notes ?? ""} onChangeText={(notes) => set({ notes })} multiline maxLength={5000} />
       {onDelete && <Button label="Delete this copy" variant="quiet" disabled={saving} onPress={onDelete} />}
-    </Screen>
+    </Form>
   );
 }
 
@@ -232,11 +187,6 @@ function Grades({ label, value, onChange }: { label: string; value: Condition | 
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", justifyContent: "space-between" },
-  headerButton: { minHeight: 44, minWidth: 88 },
-  about: { flexDirection: "row", alignItems: "flex-end", gap: 16 },
-  aboutText: { flex: 1 },
-  title: { fontSize: 30, lineHeight: 34 },
   field: { gap: space.s },
   gradesHeader: { flexDirection: "row", justifyContent: "space-between" },
   grades: { flexDirection: "row", gap: 4 },

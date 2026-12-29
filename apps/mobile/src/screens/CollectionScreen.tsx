@@ -3,7 +3,7 @@ import { Button, color, font, Icon, IconButton, radius, space, Text } from "@vin
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, type RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import symbol from "../../assets/symbol-on-dark.png";
 import wordmark from "../../assets/wordmark-on-dark.png";
@@ -14,6 +14,7 @@ import { count, known } from "../format.ts";
 import { useDiscogs, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
+import { usePullRefresh } from "../usePullRefresh.tsx";
 
 const layouts = { wall: "Wall view", list: "List view" } as const;
 type Layout = keyof typeof layouts;
@@ -21,7 +22,7 @@ type Layout = keyof typeof layouts;
 export function CollectionScreen() {
   const router = useRouter();
   const { data: records, error, refetch } = useRecords();
-  const [refreshing, setRefreshing] = useState(false);
+  const refresh = usePullRefresh(refetch);
   const [layout, setLayout] = useState<Layout>("wall");
   const [sort, setSort] = useState<Sort>("newest");
   const [filters, setFilters] = useState<Filters>(noFilters);
@@ -41,11 +42,6 @@ export function CollectionScreen() {
     );
   }
   if (records.length === 0) return <EmptyCollection />;
-  const pull = () => {
-    setRefreshing(true);
-    void refetch().finally(() => setRefreshing(false));
-  };
-  const refresh = <RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={color.accent} colors={[color.accent]} />;
   return (
     <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
       <View style={styles.header}>

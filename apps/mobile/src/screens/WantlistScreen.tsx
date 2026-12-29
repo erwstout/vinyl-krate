@@ -2,7 +2,7 @@ import type { Want } from "@vinylkrate/shared";
 import { Button, Chip, color, Icon, IconButton, space, Text } from "@vinylkrate/ui";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
+import { Pressable, SectionList, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useChecking } from "../Checking.tsx";
 import { Cover } from "../Cover.tsx";
@@ -11,6 +11,7 @@ import { useWants } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { Group, Sheet } from "../Sheet.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
+import { usePullRefresh } from "../usePullRefresh.tsx";
 import { lookingFor, shelve, toAlbum, type WantSort, wantSorts } from "../wantlist.ts";
 
 const isWantSort = (name: string): name is WantSort => name in wantSorts;
@@ -18,15 +19,11 @@ const isWantSort = (name: string): name is WantSort => name in wantSorts;
 export function WantlistScreen() {
   const router = useRouter();
   const { data: wants, error, refetch } = useWants();
-  const [refreshing, setRefreshing] = useState(false);
+  const refresh = usePullRefresh(refetch);
   const [sort, setSort] = useState<WantSort>("store");
   const [choosing, setChoosing] = useState(false);
   const tabBar = useTabBarSpace();
   const shelves = useMemo(() => shelve(wants ?? [], sort), [wants, sort]);
-  const pull = () => {
-    setRefreshing(true);
-    void refetch().finally(() => setRefreshing(false));
-  };
   const add = () => router.push("/search");
 
   return (
@@ -70,7 +67,7 @@ export function WantlistScreen() {
           sections={shelves}
           keyExtractor={(want) => String(want.id)}
           stickySectionHeadersEnabled={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={color.accent} colors={[color.accent]} />}
+          refreshControl={refresh}
           contentContainerStyle={[styles.list, { paddingBottom: tabBar }]}
           renderSectionHeader={({ section: { genre } }) =>
             genre === null ? null : (
@@ -108,8 +105,7 @@ export function WantlistScreen() {
 function Row({ want }: { want: Want }) {
   const router = useRouter();
   const { setChecked, setChosen } = useChecking();
-  const { id, title, artist, thumb, notes, anyPressing } = want;
-  const facts = lookingFor(want);
+  const { id, title, artist, thumb, anyPressing } = want;
   const gotIt = () => {
     if (anyPressing) {
       setChecked({ album: toAlbum(want), scanned: false });
@@ -123,7 +119,7 @@ function Row({ want }: { want: Want }) {
     <View style={styles.row}>
       <Pressable
         role="link"
-        aria-label={`${title} by ${artist}, change what you’re looking for`}
+        accessibilityHint="Changes what you’re looking for"
         onPress={() => router.push({ pathname: "/want/[id]", params: { id: String(id) } })}
         style={styles.want}
       >
@@ -135,16 +131,13 @@ function Row({ want }: { want: Want }) {
           <Text variant="label" numberOfLines={1}>
             {artist}
           </Text>
-          {facts !== "" && (
-            <Text variant="small" tone="muted" numberOfLines={2} style={styles.facts}>
-              {facts}
-            </Text>
-          )}
-          {notes && (
-            <Text variant="small" tone="muted" numberOfLines={1}>
-              {notes}
-            </Text>
-          )}
+          <View style={styles.facts}>
+            {lookingFor(want).map((line) => (
+              <Text key={line} variant="small" tone="muted" numberOfLines={2}>
+                {line}
+              </Text>
+            ))}
+          </View>
         </View>
       </Pressable>
       <Pressable role="button" aria-label={`Got it: ${title}`} onPress={gotIt} style={({ pressed }) => [styles.gotIt, pressed && styles.pressed]}>

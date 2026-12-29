@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { albumKey, type Condition, copyFieldsSchema, type DiscogsImport, emptyCopy, type Imported, type ImportChoice } from "@vinylkrate/shared";
+import { type Condition, copyFieldsSchema, type DiscogsImport, emptyCopy, type Imported, type ImportChoice, type Source } from "@vinylkrate/shared";
 import { eq } from "drizzle-orm";
+import { Albums } from "./albums.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { copies, releases } from "./db/schema.ts";
 import { AppError, errorMessage } from "./errors.ts";
@@ -9,7 +10,7 @@ import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
 import { SourceError } from "./sources/client.ts";
 import type { CollectionItem, CollectionNames, Discogs } from "./sources/discogs.ts";
-import { dropFoundWants } from "./wants.ts";
+import { dropFoundWants } from "./foundWants.ts";
 
 /** How often a page is asked for before giving up. */
 const ATTEMPTS = 4;
@@ -174,7 +175,7 @@ export class DiscogsImporter {
 /** A record in the collection here, and its copies as far as an import cares. */
 interface Owned {
   id: number;
-  source: string;
+  source: Source;
   sourceId: string | null;
   albumId: string | null;
   artist: string;
@@ -242,30 +243,6 @@ function sortOut(items: CollectionItem[], owned: Owned[]): SortedOut {
     else sorted.ready.push(item);
   }
   return sorted;
-}
-
-type AlbumOf = Pick<Owned, "source" | "albumId" | "artist" | "title">;
-
-/** Answers whether one of many records is the same album, by the rules of `sameAlbum`. Thousands are compared with thousands. */
-class Albums {
-  private readonly ids = new Set<string>();
-  private readonly names = new Set<string>();
-  /** Names of the ones a Discogs ID can't be compared with. */
-  private readonly namesWithoutId = new Set<string>();
-
-  constructor(albums: AlbumOf[]) {
-    for (const album of albums) {
-      const name = albumKey(album);
-      this.names.add(name);
-      if (album.source === "discogs" && album.albumId !== null) this.ids.add(album.albumId);
-      else this.namesWithoutId.add(name);
-    }
-  }
-
-  has(album: AlbumOf): boolean {
-    if (album.albumId === null) return this.names.has(albumKey(album));
-    return this.ids.has(album.albumId) || this.namesWithoutId.has(albumKey(album));
-  }
 }
 
 const toChoice = ({ instanceId, release, thumb }: CollectionItem, reason: string): ImportChoice => ({
