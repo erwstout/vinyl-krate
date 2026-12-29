@@ -80,7 +80,7 @@ describe("requests through ingress", () => {
 
   it("says to update a server that lacks what the app asks for", async () => {
     const home = await connect();
-    await expect(done(home.fetch("/api/from-a-newer-version"))).rejects.toThrow("Update it in Home Assistant");
+    await expect(done(home.fetch("/api/from-a-newer-version"))).rejects.toThrow("Update it there under Settings, Apps");
     // Something missing keeps the server's own words.
     await expect(done(home.fetch("/api/records/99"))).rejects.toThrow("This record isn't in the collection any more");
   });
