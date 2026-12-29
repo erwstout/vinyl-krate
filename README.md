@@ -71,6 +71,16 @@ Releases are automatic. [semantic-release](https://semantic-release.org) reads t
 
 On each push to `main` that calls for a release, the Release workflow runs CI and then waits for the owner's approval. Once approved, it builds the server's image for amd64 and arm64, smoke-tests both, tags the image, updates `CHANGELOG.md` and the version in the Home Assistant app, and publishes a GitHub release. After a failure, use **Re-run failed jobs**.
 
+### Shipping several changes together
+
+Merging a feature or fix straight to `main` releases it alone. To collect several first, use a release branch:
+
+1. Create `release/<version>` from `main`, e.g. `release/0.3.0`. Set it as the base of each PR and squash-merge them there. Nothing is released yet.
+2. Each push to the branch runs CI on the changes together. The run's `vinylkrate-android` artifact is the app to try.
+3. To release, open a PR from the branch to `main` titled `feat: release <version>` and use **Rebase and merge**, so every change gets its own line in the changelog. Then approve the release.
+
+The commits decide the version, not the branch name. If `main` gets a hotfix meanwhile, rebase the release branch on it. If two PRs each add a database migration, regenerate the one merged last.
+
 ### Approving a release
 
 Open the waiting run, then **Review deployments** → `release` → **Approve and deploy**, or **Reject** to release nothing. The commits stay on `main`, so the next release includes them.
