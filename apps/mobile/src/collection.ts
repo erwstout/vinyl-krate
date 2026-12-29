@@ -27,7 +27,7 @@ const orders: Record<Sort, (a: CollectionRecord, b: CollectionRecord) => number>
   year: (a, b) => (a.year ?? 9999) - (b.year ?? 9999) || byArtist(a, b),
 };
 
-export const sortRecords = (records: CollectionRecord[], sort: Sort): CollectionRecord[] => records.toSorted(orders[sort]);
+export const sortRecords = (records: CollectionRecord[], sort: Sort): CollectionRecord[] => [...records].sort(orders[sort]);
 
 /** Records that fit one choice of every kind that has any. */
 export const filterRecords = (records: CollectionRecord[], { genres, decades, crates }: Filters): CollectionRecord[] =>

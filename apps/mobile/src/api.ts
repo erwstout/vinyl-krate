@@ -16,11 +16,17 @@ export type Api = ReturnType<typeof createApi>;
 
 type Answer = { ok: boolean; status: number; json: () => Promise<unknown> };
 
+/** What released servers answer for an address they don't have. Written out here, because their text can't change any more. */
+const UNKNOWN_ADDRESS = "Not found";
+
 /** Waits for the answer and checks that it went well, or throws an error with the server's own message. */
 export async function done(answer: Promise<Answer>): Promise<Answer> {
   const res = await answer;
   if (res.ok) return res;
   const { error } = apiErrorBodySchema.parse(await res.json().catch(() => null));
+  if (res.status === 404 && error === UNKNOWN_ADDRESS) {
+    throw new Error("VinylKrate in Home Assistant can't do this yet. Update it there under Settings, Apps. Already up to date? Then update this app.");
+  }
   throw new Error(error ?? `VinylKrate answered with an error (${res.status})`);
 }
 

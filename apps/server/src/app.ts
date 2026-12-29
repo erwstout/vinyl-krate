@@ -69,6 +69,7 @@ function createApi(options: AppOptions) {
       .route("/connection", connectionRoutes(options))
       .route("/", collectionRoutes(options))
       .route("/", lookupRoutes(options))
+      // The phone app knows this text and says to update: keep it as it is.
       .all("*", (c) => c.json({ error: "Not found" } satisfies ApiErrorBody, 404))
   );
 }
