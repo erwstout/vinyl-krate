@@ -48,6 +48,8 @@ describe("sorting and filtering", () => {
     expect(ids(sortRecords(records, "artist"))).toEqual([2, 1, 3]);
     expect(ids(sortRecords(records, "title"))).toEqual([1, 2, 3]);
     expect(ids(sortRecords(records, "year"))).toEqual([1, 3, 2]);
+    // The list it was given is the app's cached one.
+    expect(ids(records)).toEqual([1, 2, 3]);
     expect(records.map((r) => letterOf(r, "artist"))).toEqual(["D", "B", "E"]);
     expect(letterOf(record(4, { artist: "10cc" }), "artist")).toBe("#");
   });
