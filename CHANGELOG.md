@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/erwstout/vinyl-krate/compare/v0.2.0...v0.3.0) (2026-12-29)
+
+### Features
+
+* add a wantlist and the tab bar ([#20](https://github.com/erwstout/vinyl-krate/issues/20)) ([684c869](https://github.com/erwstout/vinyl-krate/commit/684c869e742b0b64d80466d3fbe8fcddad441c7b))
+* add artist pages and original release years ([#22](https://github.com/erwstout/vinyl-krate/issues/22)) ([08a6c3f](https://github.com/erwstout/vinyl-krate/commit/08a6c3f157e9f649f25a23458adccd07b3c3518f))
+* import an existing Discogs collection ([#19](https://github.com/erwstout/vinyl-krate/issues/19)) ([71f4e23](https://github.com/erwstout/vinyl-krate/commit/71f4e23617f5d01951af897e36f5d2621eba99c8))
+
+### Bug Fixes
+
+* **mobile:** stop the crash, and say when the server needs an update ([#18](https://github.com/erwstout/vinyl-krate/issues/18)) ([b7d7285](https://github.com/erwstout/vinyl-krate/commit/b7d7285b876988aa3f285e5118d8b9cb7881d67f))
+
 ## [0.2.0](https://github.com/erwstout/vinyl-krate/compare/v0.1.0...v0.2.0) (2026-12-28)
 
 ### Features
