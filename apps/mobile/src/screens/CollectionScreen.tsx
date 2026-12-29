@@ -10,7 +10,7 @@ import wordmark from "../../assets/wordmark-on-dark.png";
 import { Cover } from "../Cover.tsx";
 import { FilterSheet } from "../FilterSheet.tsx";
 import { type Filters, filterRecords, letterOf, noFilters, type Sort, sortRecords, sorts } from "../collection.ts";
-import { count, known } from "../format.ts";
+import { count, known, isRepressing } from "../format.ts";
 import { useDiscogs, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
@@ -177,6 +177,11 @@ function List({ records, sort, refresh }: { records: CollectionRecord[]; sort: S
               </View>
               <View style={styles.listFacts}>
                 <Text variant="label">{record.year ?? ""}</Text>
+                {isRepressing(record) && (
+                  <Text variant="small" tone="muted">
+                    orig. {record.originalYear}
+                  </Text>
+                )}
                 <Text variant="small" tone="muted">
                   {[...new Set(record.copies.flatMap(({ recordCondition }) => recordCondition ?? []))].join(", ")}
                 </Text>

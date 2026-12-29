@@ -1,3 +1,4 @@
+export * from "./artists.ts";
 export * from "./barcodes.ts";
 export * from "./connection.ts";
 export * from "./dates.ts";

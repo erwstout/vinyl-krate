@@ -1,19 +1,23 @@
 import { type Album, type CollectionRecord, findOwned, lookupSourceNames, searchRecords } from "@vinylkrate/shared";
 import { Button, color, font, Icon, IconButton, space, Text } from "@vinylkrate/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useChecking } from "../Checking.tsx";
+import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
+import { type Artist, findArtist, listArtists } from "../artists.ts";
+import { useOpenArtist } from "../openArtist.ts";
 import { byAlbum } from "../collection.ts";
 import { Cover } from "../Cover.tsx";
-import { count, known, labelAndNumber, listed } from "../format.ts";
+import { count, known, labelAndNumber, listed, withOriginal } from "../format.ts";
 import type { Checked } from "../ownership.ts";
-import { type LookupQuery, useLookup, useRecords } from "../queries.ts";
+import { type LookupQuery, useArtistPhotos, useLookup, useRecords } from "../queries.ts";
 import { Screen, Section, Waiting } from "../Screen.tsx";
 
 /** How long typing has to stop before asking Discogs, which allows one search a second. */
 const TYPING_PAUSE_MS = 700;
 const MIN_LENGTH = 2;
+const ARTIST_HEIGHT = 148;
 
 /**
  * Searches the collection while typing, and Discogs after. Also lists what a
@@ -25,6 +29,7 @@ export function SearchScreen() {
   const { setChecked } = useChecking();
   const collection = useRecords();
   const records = collection.data ?? [];
+  const artists = useMemo(() => listArtists(collection.data ?? []), [collection.data]);
   const [text, setText] = useState("");
   const [query, setQuery] = useState<LookupQuery | null>(barcode ? { barcode } : null);
   const typed = text.trim();
@@ -37,6 +42,8 @@ export function SearchScreen() {
   }, [typed, barcode]);
 
   const own = byAlbum(searchRecords(records, typed));
+  // Only when looking around: someone in a store wants to know about the record.
+  const artist = from === "collection" ? findArtist(artists, typed) : undefined;
   const lookup = useLookup(query);
   const albums = lookup.data?.albums ?? [];
   /** The answer is for what is typed now. */
@@ -84,6 +91,7 @@ export function SearchScreen() {
     >
       {/* Without the collection there is no telling what is yours. */}
       {!collection.data && <Waiting error={collection.error} onRetry={collection.refetch} />}
+      {artist && <ArtistCard artist={artist} />}
       {collection.data && typed !== "" && (
         <Section title="In your collection">
           {own.length === 0 && <Text tone="muted">Nothing that matches.</Text>}
@@ -116,11 +124,32 @@ export function SearchScreen() {
   );
 }
 
+function ArtistCard({ artist: { key, name, records } }: { artist: Artist }) {
+  const openArtist = useOpenArtist();
+  const { data: photos } = useArtistPhotos();
+  const { width } = useWindowDimensions();
+  const owned = count(records.length, "record");
+  return (
+    <Pressable role="link" aria-label={`${name}, ${owned}`} onPress={() => openArtist(name)} style={styles.artist}>
+      <ArtistPhoto name={name} photo={photos?.get(key) ?? null} records={records} width={width - 32} height={ARTIST_HEIGHT} large />
+      <Fade height={ARTIST_HEIGHT} to="#000000" opacity={0.82} />
+      <View style={styles.artistText}>
+        <Text variant="heading" numberOfLines={2} style={styles.artistName}>
+          {name}
+        </Text>
+        <Text variant="small">{owned}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function OwnAlbum({ records, onPress }: { records: CollectionRecord[]; onPress: () => void }) {
   const first = records[0]!;
-  const years = [...new Set(records.flatMap(({ year }) => year ?? []))].sort((a, b) => a - b).map(String);
+  const years = [...new Set(records.flatMap(({ year }) => year ?? []))].sort((a, b) => a - b);
   const copies = records.reduce((sum, record) => sum + record.copies.length, 0);
-  const facts = known(listed(years), count(copies, "copy", "copies"));
+  const originals = records.flatMap(({ originalYear }) => originalYear ?? []);
+  const oldest = { year: years[0] ?? null, originalYear: originals.length > 0 ? Math.min(...originals) : null };
+  const facts = withOriginal(known(listed(years.map(String)), count(copies, "copy", "copies")), oldest);
   return <Row cover={records.find(({ thumb }) => thumb)?.thumb ?? null} title={first.title} artist={first.artist} facts={facts} owned onPress={onPress} />;
 }
 
@@ -181,6 +210,9 @@ const styles = StyleSheet.create({
   input: { flex: 1, height: 52, color: color.onPaper, fontFamily: font.body, fontSize: 16 },
   footer: { flexDirection: "row", gap: 10 },
   half: { flex: 1 },
+  artist: { borderRadius: 4, overflow: "hidden" },
+  artistText: { position: "absolute", left: 16, right: 16, bottom: 14 },
+  artistName: { fontSize: 28, lineHeight: 30, letterSpacing: -0.5 },
   row: { flexDirection: "row", alignItems: "center", gap: 16 },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 20, lineHeight: 23 },

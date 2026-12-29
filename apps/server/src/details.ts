@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { oneAtATime } from "./background.ts";
+import { BackgroundJob, Failures, GIVE_UP_AFTER } from "./background.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
 import { errorMessage } from "./errors.ts";
@@ -8,8 +8,6 @@ import type { Lookups } from "./lookups.ts";
 import { SourceError } from "./sources/client.ts";
 import { MINUTE } from "./time.ts";
 
-/** After this many failures in a row Discogs is probably down or busy. */
-const GIVE_UP_AFTER = 3;
 const TRY_AGAIN = 10 * MINUTE;
 
 export interface DetailsFinderOptions {
@@ -24,32 +22,16 @@ export interface DetailsFinderOptions {
  * the background: Discogs allows one call a second. What is left goes on after
  * a restart, or once Discogs answers again.
  */
-export class DetailsFinder {
-  /** Looks up everything still to do. Never rejects. */
-  readonly run = oneAtATime("Looking up imported records", () => this.findAll());
+export class DetailsFinder extends BackgroundJob {
   private readonly options: DetailsFinderOptions;
-  /** These failed before, so the others go first: a few that always fail never hold up the rest. */
-  private readonly failed = new Set<number>();
-  private timer: NodeJS.Timeout | null = null;
-  private stopped = false;
+  private readonly failed = new Failures<number>();
 
   constructor(options: DetailsFinderOptions) {
+    super("Looking up imported records", TRY_AGAIN);
     this.options = options;
   }
 
-  /** Looks now and every ten minutes. */
-  start(): void {
-    void this.run();
-    this.timer = setInterval(() => void this.run(), TRY_AGAIN);
-    this.timer.unref();
-  }
-
-  stop(): void {
-    this.stopped = true;
-    if (this.timer) clearInterval(this.timer);
-  }
-
-  private async findAll(): Promise<void> {
+  protected async work(): Promise<void> {
     const { db, lookups, onFound } = this.options;
     const waiting = await db
       .select({ id: releases.id, sourceId: releases.sourceId })
@@ -60,8 +42,7 @@ export class DetailsFinder {
     if (waiting.length === 0 || (await lookups.discogsStatus()).username === null) return;
     let failures = 0;
     let found = 0;
-    const inOrder = [...waiting.filter(({ id }) => !this.failed.has(id)), ...waiting.filter(({ id }) => this.failed.has(id))];
-    for (const { id, sourceId } of inOrder) {
+    for (const { id, sourceId } of this.failed.last(waiting, (record) => record.id)) {
       if (this.stopped || failures >= GIVE_UP_AFTER) break;
       if (sourceId === null) continue;
       try {

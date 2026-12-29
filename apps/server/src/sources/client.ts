@@ -10,6 +10,8 @@ export const USER_AGENT = `VinylKrate/${version} (+https://github.com/erwstout/v
 const TIMEOUT_MS = 6_000;
 /** For one without a signal, which nobody is waiting for. */
 const BACKGROUND_TIMEOUT_MS = 30_000;
+/** Told to wait longer than this, it is better to try again another time. */
+const MAX_WAIT_MS = 5 * 60_000;
 /** The largest real answers are a few hundred kilobytes. */
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 
@@ -47,6 +49,8 @@ interface ClientConfig extends SourceOptions {
   headers?: Record<string, string>;
   /** How often to try again when the source says it is too busy (503). */
   retries?: number;
+  /** Waits as long as a 429 says. Holds up every call, so only for a source nobody waits for. */
+  waitWhenTold?: boolean;
 }
 
 /**
@@ -66,7 +70,7 @@ export class SourceClient {
 
   /** The answer, checked with the schema, or null for a 404. */
   async get<T extends z.ZodType>(url: URL, schema: T, signal?: AbortSignal): Promise<z.output<T> | null> {
-    const { name, retries = 0 } = this.config;
+    const { name, retries = 0, waitWhenTold = false } = this.config;
     for (let attempt = 0; ; attempt++) {
       await this.turn(signal);
       const res = await this.send(url, signal);
@@ -74,6 +78,11 @@ export class SourceClient {
       await res.body?.cancel();
       if (res.status === 404) return null;
       if (res.status === 503 && attempt < retries) continue;
+      const wait = Number(res.headers.get("Retry-After")) * 1000;
+      if (res.status === 429 && attempt < retries && waitWhenTold && wait > 0 && wait <= MAX_WAIT_MS) {
+        this.nextCall = Math.max(this.nextCall, Date.now() + wait);
+        continue;
+      }
       if (res.status === 429 || res.status === 503) throw this.tooBusy(res.status);
       throw new SourceError(`${name} answered with an error (${res.status})`, res.status);
     }

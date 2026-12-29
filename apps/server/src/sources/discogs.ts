@@ -39,8 +39,10 @@ const versionsAnswer = z.object({
 });
 
 const formats = list(z.object({ name: opt(z.string()), qty: opt(z.string()), text: opt(z.string()), descriptions: list(z.string()) }));
-const artists = list(z.object({ name: z.string(), anv: opt(z.string()), join: opt(z.string()) }));
+const artists = list(z.object({ id: opt(z.number()), name: z.string(), anv: opt(z.string()), join: opt(z.string()) }));
 const labels = list(z.object({ name: z.string(), catno: opt(z.string()) }));
+
+const images = list(z.object({ type: opt(z.string()), uri: opt(z.string()) }));
 
 const track = z.object({ position: opt(z.string()), title: z.string(), duration: opt(z.string()) });
 const releaseAnswer = z.object({
@@ -56,7 +58,7 @@ const releaseAnswer = z.object({
   master_id: opt(z.number()),
   identifiers: list(z.object({ type: z.string(), value: z.string(), description: opt(z.string()) })),
   tracklist: list(track.extend({ sub_tracks: list(track) })),
-  images: list(z.object({ type: opt(z.string()), uri: opt(z.string()) })),
+  images,
 });
 type ReleaseAnswer = z.infer<typeof releaseAnswer>;
 
@@ -118,6 +120,7 @@ const cleanNumber = (number: string | null | undefined) => (!number || number.to
 /** "0" and spacer pictures stand for "none". */
 const albumId = (id: number | null | undefined) => (id ? String(id) : null);
 const picture = (url: string | null | undefined) => (url?.startsWith("https://") && !url.includes("spacer.gif") ? url : null);
+const mainPicture = (all: z.infer<typeof images> = []) => picture((all.find((i) => i.type === "primary") ?? all[0])?.uri);
 
 const artistNames = (artists: ReleaseAnswer["artists"]) =>
   artists
@@ -197,8 +200,19 @@ export class Discogs {
 
   /** The front cover's address at Discogs. Its terms don't let VinylKrate keep the picture. */
   async cover(id: string, signal?: AbortSignal): Promise<string | null> {
-    const images = (await this.fetchRelease(id, signal))?.images ?? [];
-    return picture((images.find((i) => i.type === "primary") ?? images[0])?.uri);
+    return mainPicture((await this.fetchRelease(id, signal))?.images);
+  }
+
+  /** The address of a photo of who made this pressing, the first when there are several. Not for keeping either. */
+  async artistPhoto(releaseId: string, signal?: AbortSignal): Promise<string | null> {
+    const artist = (await this.fetchRelease(releaseId, signal))?.artists[0]?.id;
+    if (!artist) return null;
+    return mainPicture((await this.get(z.object({ images }), `/artists/${artist}`, {}, signal))?.images);
+  }
+
+  /** When an album first came out. */
+  async originalYear(album: string, signal?: AbortSignal): Promise<number | null> {
+    return yearOf((await this.get(z.object({ year: opt(z.number()) }), `/masters/${encodeURIComponent(album)}`, {}, signal))?.year);
   }
 
   /** The names someone's collection uses. */

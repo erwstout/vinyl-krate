@@ -2,7 +2,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { Backups } from "./backups.ts";
 import { type Config, loadConfig } from "./config.ts";
-import { CoverFinder, CoverStore } from "./covers.ts";
+import { CoverFinder } from "./covers.ts";
 import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
 import { DetailsFinder } from "./details.ts";
 import { DiscogsImporter } from "./discogsImport.ts";
@@ -10,7 +10,11 @@ import { fromNewerVersion, openDatabase, runMigrations } from "./db/client.ts";
 import { errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { Lookups } from "./lookups.ts";
+import { PhotoFinder } from "./photos.ts";
+import { PictureStore } from "./pictures.ts";
+import { Wikimedia } from "./sources/wikimedia.ts";
 import { version } from "./version.ts";
+import { YearFinder } from "./years.ts";
 
 // Files VinylKrate makes are for its own user only: the database will hold API tokens.
 process.umask(0o077);
@@ -43,17 +47,27 @@ if (fromNewerVersion(database, config.migrationsDir)) {
 backups.start();
 
 const lookups = new Lookups(database.db);
-const covers = new CoverStore(config.coversDir);
+const covers = new PictureStore(config.coversDir);
 const coverFinder = new CoverFinder({ db: database.db, store: covers, musicBrainz: lookups.musicBrainz });
 coverFinder.start();
-const detailsFinder = new DetailsFinder({ db: database.db, lookups, onFound: () => void coverFinder.run() });
+const photos = new PhotoFinder({ db: database.db, store: new PictureStore(config.photosDir), musicBrainz: lookups.musicBrainz, wikimedia: new Wikimedia() });
+photos.start();
+const years = new YearFinder({ db: database.db, lookups });
+years.start();
+/** What a new record still needs. */
+const findTheRest = () => {
+  void years.run();
+  void coverFinder.run();
+  void photos.run();
+};
+const detailsFinder = new DetailsFinder({ db: database.db, lookups, onFound: findTheRest });
 detailsFinder.start();
 const importer = new DiscogsImporter({
   db: database.db,
   lookups,
   onAdded: () => {
     void detailsFinder.run();
-    void coverFinder.run();
+    findTheRest();
   },
 });
 
@@ -61,8 +75,9 @@ const app = createApp({
   database,
   lookups,
   covers,
+  photos,
   importer,
-  onRecordAdded: () => void coverFinder.run(),
+  onRecordAdded: findTheRest,
   assetsDir: config.assetsDir,
   homeAssistant: config.homeAssistant,
 });
@@ -79,6 +94,8 @@ function shutdown(signal: string) {
   log.info(`${signal} received, shutting down`);
   backups.stop();
   coverFinder.stop();
+  photos.stop();
+  years.stop();
   detailsFinder.stop();
   server.close(() => {
     database.close();
