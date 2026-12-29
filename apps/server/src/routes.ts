@@ -1,9 +1,11 @@
 import {
   addImportSchema,
   addRecordSchema,
+  changeWantSchema,
   type ApiErrorBody,
   copyFieldsSchema,
   discogsTokenSchema,
+  foundPressingSchema,
   lookupQuerySchema,
   newCopySchema,
   sourceIdSchemas,
@@ -15,6 +17,7 @@ import type { Env } from "./caller.ts";
 import { lookupDeadline } from "./lookups.ts";
 import { addCopy, addRecord, deleteCopy, getRecord, listRecords, updateCopy } from "./records.ts";
 import { jsonBody, pathParams, queryParams } from "./validate.ts";
+import { addWant, deleteWant, listWants, updateWant } from "./wantlist.ts";
 
 const recordId = pathParams(z.object({ id: z.coerce.number().int().positive() }));
 const copyId = pathParams(z.object({ id: z.uuid() }));
@@ -61,6 +64,26 @@ export function collectionRoutes({ database: { db }, lookups, covers, onRecordAd
       // A name never gets other bytes.
       c.header("Cache-Control", "private, max-age=31536000, immutable");
       return c.body(cover);
+    });
+}
+
+/** The records someone is looking for. */
+export function wantRoutes({ database: { db }, lookups, onRecordAdded }: AppOptions) {
+  return new Hono<Env>()
+    .get("/wants", async (c) => c.json(await listWants(db)))
+    .post("/wants", jsonBody(foundPressingSchema), async (c) => {
+      const id = await addWant(db, lookups, c.req.valid("json"));
+      onRecordAdded?.();
+      return c.json({ id }, 201);
+    })
+    .put("/wants/:id", recordId, jsonBody(changeWantSchema), async (c) => {
+      await updateWant(db, lookups, c.req.valid("param").id, c.req.valid("json"));
+      onRecordAdded?.();
+      return c.body(null, 204);
+    })
+    .delete("/wants/:id", recordId, async (c) => {
+      await deleteWant(db, c.req.valid("param").id);
+      return c.body(null, 204);
     });
 }
 

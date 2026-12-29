@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-/** Closes every screen on top of the collection. */
-export function useBackToCollection() {
+/** Closes every screen on top of the tabs. */
+export function useBackToTabs() {
   const router = useRouter();
   return () => (router.canDismiss() ? router.dismissAll() : router.replace("/"));
 }

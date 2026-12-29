@@ -22,7 +22,7 @@ export const sortName = (name: string): string => plainText(name).replace(/^(the
 /** The same for every pressing of an album, whichever source it came from. */
 export const albumKey = ({ artist, title }: { artist: string; title: string }): string => `${sortName(artist)}\n${plainText(title)}`;
 
-type AlbumOf = Pick<CollectionRecord | Album, "source" | "albumId" | "artist" | "title">;
+export type AlbumOf = Pick<CollectionRecord | Album, "source" | "albumId" | "artist" | "title">;
 
 /**
  * Whether two are the same album. A source's own IDs decide when both have

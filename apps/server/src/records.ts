@@ -1,11 +1,12 @@
-import type { AddRecord, CollectionRecord, Copy, CopyFields, NewCopy, RecordPage } from "@vinylkrate/shared";
-import { and, asc, eq, notExists, sql } from "drizzle-orm";
+import type { AddRecord, CollectionRecord, Copy, CopyFields, LookupSource, NewCopy, RecordPage } from "@vinylkrate/shared";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
 import { copies, releases } from "./db/schema.ts";
 import { AppError } from "./errors.ts";
 import type { Lookups } from "./lookups.ts";
 import { sourceUrls } from "./sources/types.ts";
 import { MINUTE } from "./time.ts";
+import { deleteUnusedReleases, dropFoundWants } from "./foundWants.ts";
 
 type ReleaseRow = typeof releases.$inferSelect;
 type CopyRow = typeof copies.$inferSelect;
@@ -20,18 +21,27 @@ const oldestFirst = [asc(copies.addedAt), asc(sql`${copies}.rowid`)];
 
 const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` : null);
 
-const toCopy = ({ releaseId: _releaseId, discogsInstanceId: _discogsInstanceId, ...copy }: CopyRow): Copy => copy;
-
-function toRecord(row: ReleaseRow, rows: CopyRow[]): CollectionRecord {
-  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, detailsPending } = row;
+/** What the collection and the wantlist both show of a release. `addedAt`: when its copies or its want were added. */
+export function releaseFacts(row: ReleaseRow, addedAt: string[]) {
+  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color } = row;
   return {
-    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color, detailsPending },
+    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color },
     cover: coverUrl(row.cover),
     thumb: coverUrl(row.thumb),
-    coverPending: row.coverCheckedAt === null && rows.some(({ addedAt }) => Date.now() - Date.parse(addedAt) < COVER_SEARCH),
-    copies: rows.map(toCopy),
+    coverPending: row.coverCheckedAt === null && addedAt.some((time) => Date.now() - Date.parse(time) < COVER_SEARCH),
   };
 }
+
+const toCopy = ({ releaseId: _releaseId, discogsInstanceId: _discogsInstanceId, ...copy }: CopyRow): Copy => copy;
+
+const toRecord = (row: ReleaseRow, rows: CopyRow[]): CollectionRecord => ({
+  ...releaseFacts(
+    row,
+    rows.map(({ addedAt }) => addedAt),
+  ),
+  detailsPending: row.detailsPending,
+  copies: rows.map(toCopy),
+});
 
 /** The whole collection: the phone searches, sorts and filters it by itself. */
 export async function listRecords(db: Db): Promise<CollectionRecord[]> {
@@ -43,7 +53,11 @@ export async function listRecords(db: Db): Promise<CollectionRecord[]> {
       .orderBy(...oldestFirst),
   ]);
   const byRelease = Map.groupBy(copyRows, (copy) => copy.releaseId);
-  return releaseRows.map((row) => toRecord(row, byRelease.get(row.id) ?? []));
+  return releaseRows.flatMap((row) => {
+    const own = byRelease.get(row.id);
+    // Without copies it is only on the wantlist.
+    return own ? [toRecord(row, own)] : [];
+  });
 }
 
 export async function getRecord(db: Conn, id: number): Promise<RecordPage> {
@@ -54,6 +68,8 @@ export async function getRecord(db: Conn, id: number): Promise<RecordPage> {
     .from(copies)
     .where(eq(copies.releaseId, id))
     .orderBy(...oldestFirst);
+  // Only on the wantlist.
+  if (copyRows.length === 0) throw notFound();
   return { ...toRecord(row, copyRows), tracks: row.tracks, details: row.details, sourceUrl: row.sourceId && sourceUrls[row.source](row.sourceId) };
 }
 
@@ -70,12 +86,18 @@ export async function addRecord(db: Db, lookups: Lookups, { release, copy }: Add
   }
   const { source, sourceId } = release;
   // Outside the transaction: other requests would wait for the source's answer too.
+  const saveRelease = await lookUpRelease(db, lookups, source, sourceId);
+  return addOnce(db, copy, saveRelease);
+}
+
+/** Looks a pressing up if it is new here. Returns what saves it, inside a transaction, and gives its ID. */
+export async function lookUpRelease(db: Db, lookups: Lookups, source: LookupSource, sourceId: string): Promise<(tx: Conn) => Promise<number | undefined>> {
   const details = (await findRelease(db, source, sourceId)) === undefined ? await lookups.release(source, sourceId) : null;
-  return addOnce(db, copy, async (tx) => {
+  return async (tx) => {
     if (details) await tx.insert(releases).values(details).onConflictDoNothing();
     // The source can answer with another ID than asked for, after merging two entries.
     return findRelease(tx, source, details?.sourceId ?? sourceId);
-  });
+  };
 }
 
 export async function addCopy(db: Db, releaseId: number, copy: NewCopy): Promise<void> {
@@ -97,6 +119,7 @@ function addOnce(db: Db, copy: NewCopy, findRecord: (tx: Conn) => Promise<number
     const releaseId = await findRecord(tx);
     if (releaseId === undefined) throw notFound();
     await tx.insert(copies).values({ ...copy, releaseId });
+    await dropFoundWants(tx, [releaseId]);
     return releaseId;
   });
 }
@@ -106,12 +129,9 @@ export async function updateCopy(db: Conn, id: string, fields: CopyFields): Prom
   if (updated.length === 0) throw notFound();
 }
 
-/** Deletes a copy, and its record when it was the last one. Deleting it twice is fine. */
+/** Deletes a copy, and its record when it was the last one and nobody wants another. Deleting it twice is fine. */
 export async function deleteCopy(db: Db, id: string): Promise<void> {
-  await db.batch([
-    db.delete(copies).where(eq(copies.id, id)),
-    db.delete(releases).where(notExists(db.select({ one: sql`1` }).from(copies).where(eq(copies.releaseId, releases.id)))),
-  ]);
+  await db.batch([db.delete(copies).where(eq(copies.id, id)), deleteUnusedReleases(db)]);
 }
 
 async function findRelease(db: Conn, source: ReleaseRow["source"], sourceId: string): Promise<number | undefined> {

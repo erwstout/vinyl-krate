@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Cover } from "../Cover.tsx";
 import { count } from "../format.ts";
 import { useAddImport, useDiscogs, useImport, useStartImport } from "../queries.ts";
-import { Screen, useBackToCollection, Waiting } from "../Screen.tsx";
+import { Screen, useBackToTabs, Waiting } from "../Screen.tsx";
 
 /** Copies the owner's Discogs collection, once: read it, show what would be added, add it. */
 export function ImportScreen() {
@@ -185,7 +185,7 @@ function Total({ name, value, accent = false }: { name: string; value: number; a
 const minutesFor = (records: number) => Math.ceil((records * 1.1) / 60);
 
 function Added({ added }: { added: number }) {
-  const back = useBackToCollection();
+  const back = useBackToTabs();
   return (
     // Without a back button: the import behind it is done.
     <Screen title={`Added ${count(added, "record")}`} header={<View />} footer={<Button label="See your collection" onPress={back} />}>

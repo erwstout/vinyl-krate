@@ -11,7 +11,7 @@ export interface Filters {
 }
 export const noFilters: Filters = { genres: [], decades: [], crates: [] };
 
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const decadeOf = (year: number) => Math.floor(year / 10) * 10;
 /** When its newest copy was added. */
 const addedAt = (record: CollectionRecord) => record.copies.at(-1)?.addedAt ?? "";

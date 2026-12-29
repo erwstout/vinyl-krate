@@ -17,6 +17,9 @@ export const labelAndNumber = ({ label, catalogNumber }: Pick<CollectionRecord, 
 /** "38.00" for 3800. */
 export const formatPrice = (cents: number | null): string => (cents === null ? "" : (cents / 100).toFixed(2));
 
+/** "38" for 3800, "24.50" for 2450. */
+export const shortPrice = (cents: number): string => formatPrice(cents).replace(/\.00$/, "");
+
 /** Hundredths from "38", "38.5" or "1.234,50". Null for an empty text, undefined when it isn't a price. */
 export function parsePrice(text: string): number | null | undefined {
   const plain = text.replace(/\s/g, "");

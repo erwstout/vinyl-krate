@@ -11,7 +11,7 @@ export const settings = sqliteTable("settings", {
   updatedAt: text("updated_at").notNull().default(now),
 });
 
-/** The pressings in the collection. Only what a source says about them, never the owner's own words: those are in `copies`. */
+/** The pressings in the collection and on the wantlist. Only what a source says about them, never the owner's own words: those are in `copies` and `wants`. */
 export const releases = sqliteTable(
   "releases",
   {
@@ -68,3 +68,15 @@ export const copies = sqliteTable(
   },
   (t) => [index("copies_release_idx").on(t.releaseId), uniqueIndex("copies_discogs_instance_idx").on(t.discogsInstanceId)],
 );
+
+/** The records being looked for. */
+export const wants = sqliteTable("wants", {
+  releaseId: integer("release_id")
+    .primaryKey()
+    .references(() => releases.id, { onDelete: "cascade" }),
+  /** False: only this pressing will do. */
+  anyPressing: integer("any_pressing", { mode: "boolean" }).notNull().default(true),
+  maxCents: integer("max_cents"),
+  notes: text("notes"),
+  addedAt: text("added_at").notNull().default(now),
+});

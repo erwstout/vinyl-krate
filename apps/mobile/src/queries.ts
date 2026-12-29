@@ -2,10 +2,12 @@ import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/rea
 import {
   type AddImport,
   type AddRecord,
+  type ChangeWant,
   type Album,
   albumPressingsSchema,
   type CollectionRecord,
   type CopyFields,
+  type FoundPressing,
   discogsImportSchema,
   discogsStatusSchema,
   importedSchema,
@@ -16,6 +18,7 @@ import {
   type Pressing,
   recordPageSchema,
   recordsSchema,
+  wantsSchema,
   z,
 } from "@vinylkrate/shared";
 import { type Api, done, read } from "./api.ts";
@@ -32,6 +35,16 @@ export function useRecords() {
     queryKey: ["records"],
     queryFn: () => read(api.records.$get(), recordsSchema),
     refetchInterval: ({ state: { data } }) => whileCoverPending(data, 15 * SECOND),
+  });
+}
+
+/** The whole wantlist, newest first. */
+export function useWants() {
+  const { api } = useConnection();
+  return useQuery({
+    queryKey: ["wants"],
+    queryFn: () => read(api.wants.$get(), wantsSchema),
+    refetchInterval: ({ state: { data } }) => (data?.some(({ coverPending }) => coverPending) ? 15 * SECOND : false),
   });
 }
 
@@ -85,29 +98,36 @@ export function useAlbumPressings({ source, albumId, artist }: Album, enabled: b
   });
 }
 
-/** A change to the collection. It is done once it is saved: loading everything again goes on behind it. */
-function useCollectionChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
+/** A change to the collection or the wantlist. What is added to the one can leave the other. It is done once it is saved: loading everything again goes on behind it. */
+function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
   const { api } = useConnection();
   const queries = useQueryClient();
   return useMutation({
     mutationFn: (input: Input) => change(api, input),
     onSuccess: () => {
-      void queries.invalidateQueries({ queryKey: ["records"] });
+      for (const key of ["records", "wants"]) void queries.invalidateQueries({ queryKey: [key] });
     },
   });
 }
 
-export const useAddRecord = () => useCollectionChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
+export const useAddRecord = () => useChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
 
 export const useAddCopy = () =>
-  useCollectionChange((api, { recordId, copy }: { recordId: number; copy: NewCopy }) =>
+  useChange((api, { recordId, copy }: { recordId: number; copy: NewCopy }) =>
     done(api.records[":id"].copies.$post({ param: { id: String(recordId) }, json: copy })),
   );
 
 export const useUpdateCopy = () =>
-  useCollectionChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
+  useChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
 
-export const useDeleteCopy = () => useCollectionChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+export const useDeleteCopy = () => useChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+
+export const useAddWant = () => useChange((api, json: FoundPressing) => done(api.wants.$post({ json })));
+
+export const useUpdateWant = () =>
+  useChange((api, { id, fields }: { id: number; fields: ChangeWant }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })));
+
+export const useDeleteWant = () => useChange((api, id: number) => done(api.wants[":id"].$delete({ param: { id: String(id) } })));
 
 const IMPORT = ["discogs-import"];
 
@@ -133,7 +153,7 @@ export function useImport(enabled: boolean) {
 }
 
 /** Adds what the person saw and chose. */
-export const useAddImport = () => useCollectionChange((api, json: AddImport) => read(api.imports.discogs.add.$post({ json }), importedSchema));
+export const useAddImport = () => useChange((api, json: AddImport) => read(api.imports.discogs.add.$post({ json }), importedSchema));
 
 /** Whose Discogs token the server has. */
 export function useDiscogs() {

@@ -8,8 +8,9 @@ import { useChecking } from "../Checking.tsx";
 import { Cover } from "../Cover.tsx";
 import { choosePressing } from "../choosePressing.ts";
 import { type Checked, verdictOn } from "../ownership.ts";
-import { useRecords } from "../queries.ts";
-import { useBackToCollection, Waiting } from "../Screen.tsx";
+import { useAddWant, useRecords, useWants } from "../queries.ts";
+import { useBackToTabs, Waiting } from "../Screen.tsx";
+import { wantStatus } from "../wantlist.ts";
 
 /** Orange: you own it. White: you don't. Readable at arm's length. */
 export function ResultScreen() {
@@ -24,9 +25,11 @@ export function ResultScreen() {
 
 function Result({ checked, records }: { checked: Checked; records: CollectionRecord[] }) {
   const router = useRouter();
-  const close = useBackToCollection();
+  const close = useBackToTabs();
   const { setChosen } = useChecking();
   const { width } = useWindowDimensions();
+  const { data: wants, isPending: loadingWants } = useWants();
+  const addWant = useAddWant();
   const verdict = verdictOn(checked, records);
   if (!verdict) return <Redirect href="/" />;
 
@@ -34,6 +37,17 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
   const [mine] = owned;
   const album = "album" in checked ? checked.album : null;
   const cover = mine?.cover ?? album?.pressings.find((pressing) => pressing.cover)?.cover ?? null;
+
+  // Unknown while loading, or when it couldn't: better silent than wrong.
+  const wanted = "album" in checked && wants ? wantStatus(checked, wants) : null;
+  const showWantlist = () => {
+    close();
+    router.navigate("/wantlist");
+  };
+  const want = () => {
+    const [first] = album?.pressings ?? [];
+    if (first) addWant.mutate({ source: first.source, sourceId: first.sourceId }, { onSuccess: showWantlist });
+  };
 
   const add = () => {
     if (!album) return;
@@ -64,7 +78,12 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
             {artist}
           </Text>
         </View>
-        <Text style={styles.ink}>{text}</Text>
+        <Text style={styles.ink}>{[text, (!mine || wanted?.listed) && wanted?.text].filter(Boolean).join(" ")}</Text>
+        {addWant.error && (
+          <Text variant="label" style={styles.ink} role="alert">
+            {addWant.error.message}
+          </Text>
+        )}
       </ScrollView>
       <View style={styles.buttons}>
         {mine ? (
@@ -82,8 +101,15 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
           </>
         ) : (
           <>
-            <Button label="Add to collection" icon="plus" variant="dark" onPress={add} />
-            <Button label="Check another" variant="darkQuiet" onPress={() => router.dismissTo("/add")} />
+            <Button label="Add to collection" icon="plus" variant="dark" disabled={addWant.isPending} onPress={add} />
+            <View style={styles.pair}>
+              {wanted?.listed ? (
+                <Button label="See wantlist" variant="darkQuiet" onPress={showWantlist} style={styles.half} />
+              ) : (
+                <Button label="Want it" variant="darkQuiet" busy={addWant.isPending} disabled={loadingWants} onPress={want} style={styles.half} />
+              )}
+              <Button label="Check another" variant="darkQuiet" onPress={() => router.dismissTo("/add")} style={styles.half} />
+            </View>
           </>
         )}
       </View>
