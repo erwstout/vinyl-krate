@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll } from "vitest";
 import { type AppOptions, createApp } from "../src/app.ts";
 import { CoverStore } from "../src/covers.ts";
+import { DiscogsImporter } from "../src/discogsImport.ts";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
 import { Lookups } from "../src/lookups.ts";
 
@@ -32,7 +33,8 @@ export async function testApp({ fetch, ...options }: Partial<AppOptions> & { fet
   const database = options.database ?? (await testDatabase());
   const lookups = new Lookups(database.db, { fetch: fetch ?? fakeFetch({}).fetch, minIntervalMs: 0 });
   const covers = new CoverStore(temporaryFolder());
-  return createApp({ database, lookups, covers, assetsDir, homeAssistant: true, version: "1.2.3", ...options });
+  const importer = new DiscogsImporter({ db: database.db, lookups, retryWaitMs: 0 });
+  return createApp({ database, lookups, covers, importer, assetsDir, homeAssistant: true, version: "1.2.3", ...options });
 }
 
 type Answer = Response | Error | object | ((url: URL) => Response | object);

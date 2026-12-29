@@ -50,6 +50,19 @@ export class Lookups {
     return release;
   }
 
+  /** All about a Discogs pressing, for work nobody is waiting for. Null when Discogs doesn't have it any more. */
+  async discogsRelease(id: string): Promise<Release | null> {
+    return (await this.requireDiscogs()).release(id);
+  }
+
+  /** Discogs with the owner's token, and who that is. */
+  async ownDiscogs(): Promise<{ discogs: Discogs; username: string }> {
+    const discogs = await this.requireDiscogs();
+    const { username } = await this.discogsStatus();
+    if (username === null) throw new AppError(NO_TOKEN, 409);
+    return { discogs, username };
+  }
+
   /** The front cover's address at Discogs, or null without a token. */
   async discogsCover(id: string, signal: AbortSignal = lookupDeadline()): Promise<string | null> {
     return (await this.discogs())?.cover(id, signal) ?? null;

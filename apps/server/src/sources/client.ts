@@ -8,6 +8,8 @@ export const USER_AGENT = `VinylKrate/${version} (+https://github.com/erwstout/v
 
 /** For one call. What the phone waits for can take several, so its lookups also have a deadline (lookups.ts). */
 const TIMEOUT_MS = 6_000;
+/** For one that nobody is waiting for. */
+const BACKGROUND_TIMEOUT_MS = 30_000;
 /** The largest real answers are a few hundred kilobytes. */
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 
@@ -121,7 +123,7 @@ export class SourceClient {
 
   private async send(url: URL, signal?: AbortSignal): Promise<Response> {
     const { name, headers, userAgent = USER_AGENT, fetch: fetchImpl = fetch } = this.config;
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(signal ? TIMEOUT_MS : BACKGROUND_TIMEOUT_MS);
     try {
       return await fetchImpl(url, {
         headers: { "User-Agent": userAgent, Accept: "application/json", ...headers },

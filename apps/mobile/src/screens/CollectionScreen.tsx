@@ -220,13 +220,17 @@ function EmptyCollection() {
           The crate’s empty
         </Text>
         <Text tone="muted" style={styles.centered}>
-          Search for a record or scan its barcode.
+          Search for a record, scan its barcode, or bring in the collection you keep on Discogs.
         </Text>
       </View>
       <View style={styles.footer}>
-        {discogs?.username === null && <Button label="Add your Discogs token first" variant="secondary" onPress={() => router.push("/discogs")} />}
         <Button label="Search for a record" icon="search" onPress={() => router.push("/search")} />
         <Button label="Scan a barcode" icon="barcode" onPress={() => router.push("/add")} />
+        {discogs?.username === null ? (
+          <Button label="Add your Discogs token first" variant="secondary" onPress={() => router.push("/discogs")} />
+        ) : (
+          <Button label="Import from Discogs" variant="secondary" onPress={() => router.push("/import")} />
+        )}
       </View>
     </SafeAreaView>
   );

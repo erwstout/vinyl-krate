@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { and, asc, eq, gt, isNull, or } from "drizzle-orm";
+import { desc, eq, gt, isNull, or } from "drizzle-orm";
+import { oneAtATime } from "./background.ts";
 import { coverColor } from "./coverColor.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
@@ -74,9 +75,8 @@ export interface CoverFinderOptions {
  */
 export class CoverFinder {
   private readonly options: CoverFinderOptions;
-  private running: Promise<void> | null = null;
-  /** Something was added while running, so look again after. */
-  private again = false;
+  /** Looks for every cover still to do. Never rejects. */
+  readonly run = oneAtATime("Looking for covers", () => this.findAll());
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
 
@@ -99,33 +99,17 @@ export class CoverFinder {
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Looks for every cover still to do. Never rejects. */
-  run(): Promise<void> {
-    if (this.running) this.again = true;
-    this.running ??= this.findAll()
-      .catch((err: unknown) => log.error(`Looking for covers failed: ${errorMessage(err)}`))
-      .finally(() => {
-        this.running = null;
-        if (this.again) {
-          this.again = false;
-          return this.run();
-        }
-      });
-    return this.running;
-  }
-
   private async findAll(): Promise<void> {
     const { db } = this.options;
-    for (let after = 0; !this.stopped; ) {
-      const release = await db
-        .select()
-        .from(releases)
-        .where(and(isNull(releases.coverCheckedAt), gt(releases.id, after)))
-        .orderBy(asc(releases.id))
-        .limit(1)
-        .get();
-      if (!release) return;
-      after = release.id;
+    const tried = new Set<number>();
+    while (!this.stopped) {
+      // The newest first, asked again each time: a record someone just added goes before the rest of a long import.
+      const waiting = await db.select({ id: releases.id }).from(releases).where(isNull(releases.coverCheckedAt)).orderBy(desc(releases.id));
+      const next = waiting.find(({ id }) => !tried.has(id));
+      if (!next) return;
+      tried.add(next.id);
+      const release = await db.select().from(releases).where(eq(releases.id, next.id)).get();
+      if (!release) continue;
       try {
         const found = await this.find(release);
         await db

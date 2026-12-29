@@ -5,7 +5,9 @@ import {
   albumPressingsSchema,
   type CollectionRecord,
   type CopyFields,
+  discogsImportSchema,
   discogsStatusSchema,
+  importedSchema,
   liveCoverSchema,
   type LookupResult,
   lookupResultSchema,
@@ -19,8 +21,11 @@ import { type Api, done, read } from "./api.ts";
 import { MINUTE, SECOND } from "./time.ts";
 import { useConnection } from "./Session.tsx";
 
-/** While the server looks for a cover, asks again after `wait`. */
-const whileCoverPending = (records: CollectionRecord[] | undefined, wait: number) => (records?.some(({ coverPending }) => coverPending) ? wait : false);
+/** While the server looks for a cover, asks again after `wait`. An import's details take longer, so for those it asks less often. */
+function whilePending(records: CollectionRecord[] | undefined, wait: number): number | false {
+  if (records?.some(({ coverPending }) => coverPending)) return wait;
+  return records?.some(({ detailsPending }) => detailsPending) ? 4 * wait : false;
+}
 
 /** The whole collection. */
 export function useRecords() {
@@ -28,7 +33,7 @@ export function useRecords() {
   return useQuery({
     queryKey: ["records"],
     queryFn: () => read(api.records.$get(), recordsSchema),
-    refetchInterval: ({ state: { data } }) => whileCoverPending(data, 15 * SECOND),
+    refetchInterval: ({ state: { data } }) => whilePending(data, 15 * SECOND),
   });
 }
 
@@ -38,7 +43,7 @@ export function useRecord(id: number) {
   return useQuery({
     queryKey: ["records", id],
     queryFn: () => read(api.records[":id"].$get({ param: { id: String(id) } }), recordPageSchema),
-    refetchInterval: ({ state: { data } }) => whileCoverPending(data && [data], 5 * SECOND),
+    refetchInterval: ({ state: { data } }) => whilePending(data && [data], 5 * SECOND),
   });
 }
 
@@ -105,6 +110,32 @@ export const useUpdateCopy = () =>
   useCollectionChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
 
 export const useDeleteCopy = () => useCollectionChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+
+const IMPORT = ["discogs-import"];
+
+/** Makes the server read the owner's Discogs collection. It adds nothing yet. */
+export function useStartImport() {
+  const { api } = useConnection();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: () => read(api.imports.discogs.$post(), discogsImportSchema),
+    onSuccess: (state) => queries.setQueryData(IMPORT, state),
+  });
+}
+
+/** How far that is. */
+export function useImport(started: boolean) {
+  const { api } = useConnection();
+  return useQuery({
+    queryKey: IMPORT,
+    queryFn: () => read(api.imports.discogs.$get(), discogsImportSchema),
+    enabled: started,
+    refetchInterval: ({ state: { data } }) => (data?.status === "reading" ? SECOND : false),
+  });
+}
+
+/** Adds what is ready, and of the choices those with these IDs. */
+export const useAddImport = () => useCollectionChange((api, chosen: number[]) => read(api.imports.discogs.add.$post({ json: { chosen } }), importedSchema));
 
 /** Whose Discogs token the server has. */
 export function useDiscogs() {

@@ -48,6 +48,7 @@ function RecordDetails({ record }: { record: RecordPage }) {
           <Button label="Add another copy" icon="plus" variant="quiet" onPress={() => router.push({ pathname: "/copy", params: { record: String(id) } })} />
         </Section>
         {tracks.length > 0 && <Tracks tracks={tracks} />}
+        {record.detailsPending && <Text style={styles.soft}>The tracks and other details are still on their way from Discogs.</Text>}
         <Pressing record={record} />
         <MoreByArtist record={record} />
         <Credits record={record} discogsCover={discogsCover.data?.url != null} />

@@ -9,10 +9,11 @@ import { pinoLogger } from "hono-pino";
 import { type Env, identifyCaller } from "./caller.ts";
 import type { Database } from "./db/client.ts";
 import type { CoverStore } from "./covers.ts";
+import type { DiscogsImporter } from "./discogsImport.ts";
 import { AppError } from "./errors.ts";
 import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
-import { collectionRoutes, lookupRoutes } from "./routes.ts";
+import { collectionRoutes, importRoutes, lookupRoutes } from "./routes.ts";
 import { jsonBody } from "./validate.ts";
 import { version as buildVersion } from "./version.ts";
 
@@ -20,6 +21,7 @@ export interface AppOptions {
   database: Database;
   lookups: Lookups;
   covers: CoverStore;
+  importer: DiscogsImporter;
   /** Called when a record was added, to look for its cover. */
   onRecordAdded?: () => void;
   /** The page Home Assistant shows and the test cover. */
@@ -69,6 +71,7 @@ function createApi(options: AppOptions) {
       .route("/connection", connectionRoutes(options))
       .route("/", collectionRoutes(options))
       .route("/", lookupRoutes(options))
+      .route("/", importRoutes(options))
       .all("*", (c) => c.json({ error: "Not found" } satisfies ApiErrorBody, 404))
   );
 }

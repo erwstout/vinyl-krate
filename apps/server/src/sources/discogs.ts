@@ -38,14 +38,18 @@ const versionsAnswer = z.object({
   ),
 });
 
+const formats = list(z.object({ name: opt(z.string()), qty: opt(z.string()), text: opt(z.string()), descriptions: list(z.string()) }));
+const artists = list(z.object({ name: z.string(), anv: opt(z.string()), join: opt(z.string()) }));
+const labels = list(z.object({ name: z.string(), catno: opt(z.string()) }));
+
 const track = z.object({ position: opt(z.string()), title: z.string(), duration: opt(z.string()) });
 const releaseAnswer = z.object({
   id: z.number(),
   title: z.string(),
-  artists: list(z.object({ name: z.string(), anv: opt(z.string()), join: opt(z.string()) })),
+  artists,
   extraartists: list(z.object({ name: z.string(), anv: opt(z.string()), role: opt(z.string()) })),
-  labels: list(z.object({ name: z.string(), catno: opt(z.string()) })),
-  formats: list(z.object({ name: opt(z.string()), qty: opt(z.string()), text: opt(z.string()), descriptions: list(z.string()) })),
+  labels,
+  formats,
   genres: list(z.string()),
   year: opt(z.number()),
   country: opt(z.string()),
@@ -55,6 +59,56 @@ const releaseAnswer = z.object({
   images: list(z.object({ type: opt(z.string()), uri: opt(z.string()) })),
 });
 type ReleaseAnswer = z.infer<typeof releaseAnswer>;
+
+const collectionItem = z.object({
+  instance_id: z.number().int(),
+  folder_id: opt(z.number()),
+  rating: opt(z.number()),
+  date_added: opt(z.string()),
+  notes: list(z.object({ field_id: z.number(), value: z.string() })),
+  basic_information: z.object({
+    id: z.number(),
+    title: z.string(),
+    year: opt(z.number()),
+    master_id: opt(z.number()),
+    artists,
+    labels,
+    formats,
+    genres: list(z.string()),
+    thumb: opt(z.string()),
+  }),
+});
+const collectionAnswer = z.object({ pagination: z.object({ pages: z.number(), items: z.number() }), releases: items(collectionItem) });
+const fieldsAnswer = z.object({ fields: items(z.object({ id: z.number(), name: z.string() })) });
+const foldersAnswer = z.object({ folders: items(z.object({ id: z.number(), name: z.string() })) });
+
+/** One copy in someone's Discogs collection. */
+export interface CollectionItem {
+  instanceId: number;
+  /** The pressing, as far as the collection's list describes it: no tracks, barcodes or country. */
+  release: Release;
+  /** What kinds of media it is: "Vinyl", "CD". */
+  media: string[];
+  thumb: string | null;
+  folderId: number | null;
+  /** 1 to 5, or null. */
+  rating: number | null;
+  /** ISO time. */
+  addedAt: string | null;
+  /** What the owner wrote in each field. */
+  fields: { id: number; value: string }[];
+}
+export interface CollectionPage {
+  pages: number;
+  /** In the whole collection. */
+  total: number;
+  items: CollectionItem[];
+}
+/** The names of what the owner can fill in, and of their folders, by ID. */
+export interface CollectionNames {
+  fields: Map<number, string>;
+  folders: Map<number, string>;
+}
 
 /** Discogs numbers artists that share a name ("Nirvana (2)") and marks spelling variants with a star. */
 const cleanName = (name: string) => name.replace(/ \(\d+\)$/, "").replace(/\*$/, "");
@@ -126,17 +180,8 @@ export class Discogs {
     const r = await this.fetchRelease(id, signal);
     if (!r) return null;
     return {
-      source: "discogs",
-      sourceId: String(r.id),
-      albumId: albumId(r.master_id),
-      title: r.title,
-      artist: artistNames(r.artists) || "Unknown artist",
-      label: r.labels[0] ? cleanName(r.labels[0].name) : null,
-      catalogNumber: cleanNumber(r.labels[0]?.catno),
-      year: yearOf(r.year),
+      ...basics(r),
       country: r.country || null,
-      format: commaList(r.formats.flatMap(formatParts)),
-      genres: r.genres,
       barcodes: [...new Set(r.identifiers.filter((i) => i.type === "Barcode").map((i) => barcodeDigits(i.value)))].filter((code) => code.length >= 8),
       tracks: r.tracklist.flatMap((t) => [t, ...t.sub_tracks]).map((t) => ({ position: t.position ?? "", title: t.title, duration: t.duration ?? "" })),
       details: [
@@ -153,6 +198,36 @@ export class Discogs {
   async cover(id: string, signal?: AbortSignal): Promise<string | null> {
     const images = (await this.fetchRelease(id, signal))?.images ?? [];
     return picture((images.find((i) => i.type === "primary") ?? images[0])?.uri);
+  }
+
+  /** The names someone's collection uses. */
+  async collectionNames(username: string): Promise<CollectionNames> {
+    const path = `/users/${encodeURIComponent(username)}/collection`;
+    const [fields, folders] = await Promise.all([this.get(fieldsAnswer, `${path}/fields`), this.get(foldersAnswer, `${path}/folders`)]);
+    const byId = (named: { id: number; name: string }[] = []) => new Map(named.map(({ id, name }) => [id, name]));
+    return { fields: byId(fields?.fields), folders: byId(folders?.folders) };
+  }
+
+  /** Up to 100 copies of someone's collection, oldest first. Pages count from 1. */
+  async collectionPage(username: string, page: number): Promise<CollectionPage> {
+    // Folder 0 is all of them.
+    const path = `/users/${encodeURIComponent(username)}/collection/folders/0/releases`;
+    const answer = await this.get(collectionAnswer, path, { page: String(page), per_page: "100", sort: "added", sort_order: "asc" });
+    if (!answer) throw new SourceError(`Discogs has no collection for ${username}`, 404);
+    return {
+      pages: answer.pagination.pages,
+      total: answer.pagination.items,
+      items: answer.releases.map((item) => ({
+        instanceId: item.instance_id,
+        release: { ...basics(item.basic_information), country: null, barcodes: [], tracks: [], details: [] },
+        media: item.basic_information.formats.flatMap(({ name }) => name ?? []),
+        thumb: picture(item.basic_information.thumb),
+        folderId: item.folder_id ?? null,
+        rating: item.rating || null,
+        addedAt: isoTime(item.date_added),
+        fields: item.notes.map(({ field_id, value }) => ({ id: field_id, value })),
+      })),
+    };
   }
 
   private fetchRelease(id: string, signal?: AbortSignal): Promise<ReleaseAnswer | null> {
@@ -193,6 +268,26 @@ export class Discogs {
     }
   }
 }
+
+/** What a pressing's own page and the collection's list both say. */
+const basics = (r: z.infer<typeof collectionItem>["basic_information"] | ReleaseAnswer) => ({
+  source: "discogs" as const,
+  sourceId: String(r.id),
+  albumId: albumId(r.master_id),
+  title: r.title,
+  artist: artistNames(r.artists) || "Unknown artist",
+  label: r.labels[0] ? cleanName(r.labels[0].name) : null,
+  catalogNumber: cleanNumber(r.labels[0]?.catno),
+  year: yearOf(r.year),
+  format: commaList(r.formats.flatMap(formatParts)),
+  genres: r.genres,
+});
+
+/** Discogs writes times with its own time zone. Null when it isn't a time. */
+const isoTime = (text: string | null | undefined): string | null => {
+  const time = new Date(text ?? "");
+  return Number.isNaN(time.getTime()) ? null : time.toISOString();
+};
 
 /** "FTH-1021" or "ZIP 14 UK": short, with a digit. Titles that fit cost one extra call. */
 const looksLikeNumber = (text: string) => /\d/.test(text) && text.length <= 24 && text.split(/\s+/).length <= 3;
