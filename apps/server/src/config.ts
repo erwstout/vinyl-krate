@@ -8,6 +8,7 @@ export interface Config {
   dbFile: string;
   backupsDir: string;
   coversDir: string;
+  photosDir: string;
   migrationsDir: string;
   /** The page Home Assistant shows and the test cover. */
   assetsDir: string;
@@ -35,6 +36,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     dbFile: resolve(dataDir, "vinylkrate.db"),
     backupsDir: resolve(dataDir, "backups"),
     coversDir: resolve(dataDir, "covers"),
+    photosDir: resolve(dataDir, "photos"),
     migrationsDir: resolve(baseDir, "../drizzle"),
     assetsDir: resolve(baseDir, "../assets"),
     homeAssistant,

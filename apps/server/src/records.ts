@@ -23,9 +23,9 @@ const coverUrl = (name: string | null) => (name ? `/api/covers/${name}` : null);
 
 /** What the collection and the wantlist both show of a release. `addedAt`: when its copies or its want were added. */
 export function releaseFacts(row: ReleaseRow, addedAt: string[]) {
-  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color } = row;
+  const { id, source, sourceId, albumId, title, artist, label, catalogNumber, year, originalYear, country, format, genres, barcodes, color } = row;
   return {
-    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, country, format, genres, barcodes, color },
+    ...{ id, source, sourceId, albumId, title, artist, label, catalogNumber, year, originalYear, country, format, genres, barcodes, color },
     cover: coverUrl(row.cover),
     thumb: coverUrl(row.thumb),
     coverPending: row.coverCheckedAt === null && addedAt.some((time) => Date.now() - Date.parse(time) < COVER_SEARCH),

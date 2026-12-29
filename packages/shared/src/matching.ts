@@ -16,7 +16,7 @@ export function plainText(text: string): string {
   return plain || text.trim();
 }
 
-/** An artist's name for sorting: "The Dialtones" goes under D. */
+/** An artist's name for sorting: "The Dialtones" goes under D. Also what stored photos are found by: see artistKey. */
 export const sortName = (name: string): string => plainText(name).replace(/^(the|a|an) (?=.)/, "");
 
 /** The same for every pressing of an album, whichever source it came from. */

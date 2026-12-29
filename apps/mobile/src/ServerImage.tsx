@@ -1,5 +1,5 @@
 import { errorMessage } from "@vinylkrate/shared";
-import { Image, type ImageStyle } from "expo-image";
+import { Image, type ImageContentPosition, type ImageStyle } from "expo-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StyleProp } from "react-native";
 import type { HomeAssistant, ImageRequest } from "./homeAssistant/HomeAssistant.ts";
@@ -10,6 +10,8 @@ interface ServerImageProps {
   path: string;
   alt: string;
   style?: StyleProp<ImageStyle>;
+  /** What stays in view when the image has another shape than its box. */
+  contentPosition?: ImageContentPosition;
   onLoad?: () => void;
   /** Once it has failed with a new session too. */
   onError?: (message: string) => void;
@@ -19,7 +21,7 @@ interface ServerImageProps {
  * An image from VinylKrate's server. Images load outside `home.fetch`, so this
  * gives them the session and gets a new one when loading fails.
  */
-export function ServerImage({ home, path, alt, style, onLoad, onError }: ServerImageProps) {
+export function ServerImage({ home, path, alt, style, contentPosition, onLoad, onError }: ServerImageProps) {
   const [request, setRequest] = useState<ImageRequest | null>(null);
   /** The loading of one path. Answers that come after it was replaced are dropped. */
   const attempt = useRef({ current: false, retried: false });
@@ -52,5 +54,5 @@ export function ServerImage({ home, path, alt, style, onLoad, onError }: ServerI
     load(request);
   };
 
-  return <Image source={request} alt={alt} style={style} onLoad={onLoad} onError={({ error }) => retry(error)} />;
+  return <Image source={request} alt={alt} style={style} contentPosition={contentPosition} onLoad={onLoad} onError={({ error }) => retry(error)} />;
 }

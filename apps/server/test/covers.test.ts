@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { encode } from "jpeg-js";
 import { describe, expect, it, vi } from "vitest";
 import { coverColor } from "../src/coverColor.ts";
-import { CoverFinder, CoverStore } from "../src/covers.ts";
+import { CoverFinder } from "../src/covers.ts";
+import { PictureStore } from "../src/pictures.ts";
 import { copies, releases } from "../src/db/schema.ts";
 import { MusicBrainz } from "../src/sources/musicbrainz.ts";
 import { fakeFetch, temporaryFolder, testApp, testDatabase } from "./helpers.ts";
@@ -24,7 +25,7 @@ async function finder(answers: Parameters<typeof fakeFetch>[0], row: Partial<typ
   const database = await testDatabase();
   await database.db.insert(releases).values({ ...release, source: "discogs", sourceId: "900", albumId: "70", ...row });
   const dir = temporaryFolder();
-  const store = new CoverStore(dir);
+  const store = new PictureStore(dir);
   const { fetch, calls } = fakeFetch(answers);
   const find = new CoverFinder({ db: database.db, store, fetch, musicBrainz: new MusicBrainz({ fetch, minIntervalMs: 0 }) });
   return { find, dir, store, database, calls, saved: async () => (await database.db.select().from(releases).get())! };
@@ -160,7 +161,7 @@ describe("finding a cover", () => {
     const database = await testDatabase();
     await database.db.insert(releases).values({ ...release, source: "musicbrainz", sourceId: PRESSING });
     const fetch = (async () => endless()) as typeof globalThis.fetch;
-    const store = new CoverStore(temporaryFolder());
+    const store = new PictureStore(temporaryFolder());
     await new CoverFinder({ db: database.db, store, fetch, musicBrainz: new MusicBrainz({ fetch, minIntervalMs: 0 }) }).run();
     expect(sent).toBeLessThan(40);
     expect((await database.db.select().from(releases).get())?.cover).toBeNull();

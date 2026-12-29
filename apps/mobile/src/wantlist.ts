@@ -1,6 +1,6 @@
 import { type Album, sameAlbum, sortName, type Want } from "@vinylkrate/shared";
 import { compare } from "./collection.ts";
-import { known, labelAndNumber, shortPrice } from "./format.ts";
+import { known, labelAndNumber, shortPrice, withOriginal } from "./format.ts";
 
 export const wantSorts = { store: "Like a store: genre, then artist", artist: "Artist", newest: "Newest first" } as const;
 export type WantSort = keyof typeof wantSorts;
@@ -38,7 +38,7 @@ export const pressingFacts = ({ year, country, format }: Pick<Want, "year" | "co
 export function lookingFor(want: Want): string[] {
   const limit = want.maxCents === null ? null : `up to ${shortPrice(want.maxCents)}`;
   const upTo = limit === null ? [] : [`U${limit.slice(1)}`];
-  if (!want.anyPressing) return [pressingFacts(want) || "One pressing", ...upTo, ...(want.notes === null ? [] : [want.notes])];
+  if (!want.anyPressing) return [withOriginal(pressingFacts(want), want) || "One pressing", ...upTo, ...(want.notes === null ? [] : [want.notes])];
   return want.notes === null ? [known("Any pressing", limit)] : [...upTo, want.notes];
 }
 

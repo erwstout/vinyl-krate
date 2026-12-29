@@ -20,6 +20,7 @@ const want = (id: number, fields: Partial<Want> = {}): Want => ({
   thumb: null,
   color: null,
   coverPending: false,
+  originalYear: null,
   anyPressing: true,
   maxCents: null,
   notes: null,
@@ -55,6 +56,8 @@ describe("a want", () => {
 
   it("says what to look for, the price never at the end of a long line", () => {
     expect(lookingFor(want(1))).toEqual(["Any pressing"]);
+    expect(lookingFor(want(1, { ...pink, originalYear: 1974, anyPressing: false }))).toEqual(["2017, LP, Pink · originally 1974"]);
+    expect(lookingFor(want(1, { ...pink, originalYear: 1974 }))).toEqual(["Any pressing"]);
     expect(lookingFor(want(1, { ...pink, maxCents: 3000 }))).toEqual(["Any pressing, up to 30"]);
     expect(lookingFor(want(1, { maxCents: 3000, notes: "First pressing only" }))).toEqual(["Up to 30", "First pressing only"]);
     expect(lookingFor(want(1, { ...pink, anyPressing: false, maxCents: 2450, notes: "Mint" }))).toEqual(["2017, LP, Pink", "Up to 24.50", "Mint"]);

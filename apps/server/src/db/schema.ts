@@ -1,4 +1,4 @@
-import type { Condition, Detail, Source, Track } from "@vinylkrate/shared";
+import type { Condition, Detail, PhotoCredit, Source, Track } from "@vinylkrate/shared";
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -40,6 +40,10 @@ export const releases = sqliteTable(
     coverCheckedAt: text("cover_checked_at"),
     /** Imported with only the basics: the rest is still to be looked up. */
     detailsPending: integer("details_pending", { mode: "boolean" }).notNull().default(false),
+    /** When the album first came out, in whatever form. */
+    originalYear: integer("original_year"),
+    /** When that was last looked up, found or not. Null: still to do. */
+    originalYearCheckedAt: text("original_year_checked_at"),
     fetchedAt: text("fetched_at").notNull().default(now),
   },
   (t) => [uniqueIndex("releases_source_idx").on(t.source, t.sourceId)],
@@ -79,4 +83,16 @@ export const wants = sqliteTable("wants", {
   maxCents: integer("max_cents"),
   notes: text("notes"),
   addedAt: text("added_at").notNull().default(now),
+});
+
+/** The artists whose photo was looked for. Without a photo: there was none. */
+export const artists = sqliteTable("artists", {
+  /** See artistKey: it is what records of the same artist share. */
+  key: text("key").primaryKey(),
+  /** Stored names of the photo, large and small. */
+  photo: text("photo"),
+  thumb: text("thumb"),
+  credit: text("credit", { mode: "json" }).$type<PhotoCredit>(),
+  /** When looking for it last came to an answer, found or not. */
+  checkedAt: text("checked_at").notNull(),
 });
