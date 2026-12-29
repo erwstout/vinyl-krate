@@ -4,7 +4,7 @@ import { encode } from "jpeg-js";
 import { describe, expect, it, vi } from "vitest";
 import { coverColor } from "../src/coverColor.ts";
 import { CoverFinder, CoverStore } from "../src/covers.ts";
-import { releases } from "../src/db/schema.ts";
+import { copies, releases } from "../src/db/schema.ts";
 import { MusicBrainz } from "../src/sources/musicbrainz.ts";
 import { fakeFetch, temporaryFolder, testApp, testDatabase } from "./helpers.ts";
 
@@ -43,6 +43,7 @@ describe("finding a cover", () => {
     expect(row).toMatchObject({ cover: expect.stringMatching(/\.jpg$/), thumb: expect.stringMatching(/\.jpg$/), color: expect.stringMatching(/^#/) });
     expect(row.cover).not.toBe(row.thumb);
 
+    await database.db.insert(copies).values({ id: "1", releaseId: row.id });
     const app = await testApp({ database, covers: store, homeAssistant: false });
     const [record] = (await (await app.request("/api/records")).json()) as { thumb: string; coverPending: boolean }[];
     expect(record?.coverPending).toBe(false);

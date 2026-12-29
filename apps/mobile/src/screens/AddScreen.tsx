@@ -8,7 +8,7 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from "react-n
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useChecking } from "../Checking.tsx";
 import { lookupOptions, useRecords } from "../queries.ts";
-import { useBackToCollection } from "../Screen.tsx";
+import { useBackToTabs } from "../Screen.tsx";
 import { useConnection } from "../Session.tsx";
 
 /** What record sleeves carry. */
@@ -17,7 +17,7 @@ const BARCODES: BarcodeType[] = ["ean13", "upc_a"];
 /** "Add or check": the search field, and the camera for a barcode. */
 export function AddScreen() {
   const router = useRouter();
-  const close = useBackToCollection();
+  const close = useBackToTabs();
   const [light, setLight] = useState(false);
   const scan = useScan();
 

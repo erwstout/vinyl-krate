@@ -1,6 +1,7 @@
 import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type AddRecord,
+  type AddWant,
   type Album,
   albumPressingsSchema,
   type CollectionRecord,
@@ -15,6 +16,8 @@ import {
   type Pressing,
   recordPageSchema,
   recordsSchema,
+  type WantFields,
+  wantsSchema,
   z,
 } from "@vinylkrate/shared";
 import { type Api, done, read } from "./api.ts";
@@ -34,6 +37,16 @@ export function useRecords() {
     queryKey: ["records"],
     queryFn: () => read(api.records.$get(), recordsSchema),
     refetchInterval: ({ state: { data } }) => whilePending(data, 15 * SECOND),
+  });
+}
+
+/** The whole wantlist, newest first. */
+export function useWants() {
+  const { api } = useConnection();
+  return useQuery({
+    queryKey: ["wants"],
+    queryFn: () => read(api.wants.$get(), wantsSchema),
+    refetchInterval: ({ state: { data } }) => (data?.some(({ coverPending }) => coverPending) ? 15 * SECOND : false),
   });
 }
 
@@ -87,14 +100,14 @@ export function useAlbumPressings({ source, albumId, artist }: Album, enabled: b
   });
 }
 
-/** A change to the collection. It is done once it is saved: loading everything again goes on behind it. */
+/** A change to the collection or the wantlist. What is added to the one can leave the other. It is done once it is saved: loading everything again goes on behind it. */
 function useCollectionChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
   const { api } = useConnection();
   const queries = useQueryClient();
   return useMutation({
     mutationFn: (input: Input) => change(api, input),
     onSuccess: () => {
-      void queries.invalidateQueries({ queryKey: ["records"] });
+      for (const key of ["records", "wants"]) void queries.invalidateQueries({ queryKey: [key] });
     },
   });
 }
@@ -110,6 +123,13 @@ export const useUpdateCopy = () =>
   useCollectionChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
 
 export const useDeleteCopy = () => useCollectionChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+
+export const useAddWant = () => useCollectionChange((api, json: AddWant) => done(api.wants.$post({ json })));
+
+export const useUpdateWant = () =>
+  useCollectionChange((api, { id, fields }: { id: number; fields: WantFields }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })));
+
+export const useDeleteWant = () => useCollectionChange((api, id: number) => done(api.wants[":id"].$delete({ param: { id: String(id) } })));
 
 const IMPORT = ["discogs-import"];
 

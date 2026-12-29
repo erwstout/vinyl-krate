@@ -13,6 +13,7 @@ import { type Filters, filterRecords, letterOf, noFilters, type Sort, sortRecord
 import { count, known } from "../format.ts";
 import { useDiscogs, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
+import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
 
 const layouts = { wall: "Wall view", list: "List view" } as const;
 type Layout = keyof typeof layouts;
@@ -31,7 +32,7 @@ export function CollectionScreen() {
   // Settings stay in reach: the address may have changed.
   if (!records) {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
         <View style={styles.header}>
           <TopBar />
         </View>
@@ -46,7 +47,7 @@ export function CollectionScreen() {
   };
   const refresh = <RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={color.accent} colors={[color.accent]} />;
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
       <View style={styles.header}>
         <TopBar onSearch={() => router.push({ pathname: "/search", params: { from: "collection" } })} />
         <View style={styles.titleRow}>
@@ -83,9 +84,6 @@ export function CollectionScreen() {
         )}
       </View>
       {layout === "wall" ? <Wall records={shown} refresh={refresh} /> : <List records={shown} sort={sort} refresh={refresh} />}
-      <View style={styles.footer}>
-        <Button label="Add or check" icon="addOrCheck" onPress={() => router.push("/add")} />
-      </View>
       {choosing && <FilterSheet records={records} sort={sort} filters={filters} onSort={setSort} onFilters={setFilters} onClose={() => setChoosing(false)} />}
     </SafeAreaView>
   );
@@ -111,12 +109,14 @@ type Refresh = React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
 /** Covers edge to edge, three in a row. The first one is shown large, with two beside it. */
 function Wall({ records, refresh }: { records: CollectionRecord[]; refresh: Refresh }) {
   const { width } = useWindowDimensions();
+  const tabBar = useTabBarSpace();
   const tile = (width - 2 * GAP) / 3;
   const large = 2 * tile + GAP;
   const rows = useMemo(() => Array.from({ length: Math.ceil(records.length / 3) }, (_, row) => records.slice(row * 3, row * 3 + 3)), [records]);
   return (
     <FlatList
       data={rows}
+      contentContainerStyle={{ paddingBottom: tabBar }}
       keyExtractor={(row) => String(row[0]?.id)}
       refreshControl={refresh}
       getItemLayout={(_, index) => ({ index, length: (index === 0 ? large : tile) + GAP, offset: index === 0 ? 0 : large + GAP + (index - 1) * (tile + GAP) })}
@@ -152,6 +152,7 @@ const ROW_HEIGHT = 78;
 
 function List({ records, sort, refresh }: { records: CollectionRecord[]; sort: Sort; refresh: Refresh }) {
   const open = useOpenRecord();
+  const tabBar = useTabBarSpace();
   const list = useRef<FlatList<CollectionRecord>>(null);
   const letters = sort === "artist" || sort === "title" ? records.map((record) => letterOf(record, sort)) : null;
   const jumps = letters ? [...new Set(letters)] : [];
@@ -160,6 +161,7 @@ function List({ records, sort, refresh }: { records: CollectionRecord[]; sort: S
       <FlatList
         ref={list}
         data={records}
+        contentContainerStyle={{ paddingBottom: tabBar }}
         keyExtractor={(record) => String(record.id)}
         refreshControl={refresh}
         getItemLayout={(_, index) => ({ index, length: ROW_HEIGHT, offset: ROW_HEIGHT * index })}
@@ -188,7 +190,7 @@ function List({ records, sort, refresh }: { records: CollectionRecord[]; sort: S
         }}
       />
       {letters && (
-        <View style={styles.jumps}>
+        <View style={[styles.jumps, { bottom: tabBar }]}>
           {jumps.map((letter) => (
             <Pressable
               key={letter}
@@ -209,8 +211,9 @@ function List({ records, sort, refresh }: { records: CollectionRecord[]; sort: S
 function EmptyCollection() {
   const router = useRouter();
   const { data: discogs } = useDiscogs();
+  const tabBar = useTabBarSpace();
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
       <View style={styles.header}>
         <TopBar />
       </View>
@@ -223,7 +226,7 @@ function EmptyCollection() {
           Search for a record, scan its barcode, or bring in the collection you keep on Discogs.
         </Text>
       </View>
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: tabBar }]}>
         <Button label="Search for a record" icon="search" onPress={() => router.push("/search")} />
         <Button label="Scan a barcode" icon="barcode" onPress={() => router.push("/add")} />
         {discogs?.username === null ? (
@@ -256,7 +259,7 @@ const styles = StyleSheet.create({
   letter: { width: 20, color: color.accent, fontFamily: font.display, fontWeight: "800", fontSize: 22, lineHeight: 28 },
   listText: { flex: 1 },
   listFacts: { alignItems: "flex-end" },
-  jumps: { position: "absolute", right: 0, top: 0, bottom: 0, width: 32, paddingVertical: space.xs },
+  jumps: { position: "absolute", right: 0, top: 0, width: 32, paddingVertical: space.xs },
   jump: { flex: 1, maxHeight: 24, alignItems: "center", justifyContent: "center" },
   jumpLetter: { fontFamily: font.body, fontWeight: "600", fontSize: 11, lineHeight: 14, color: color.textMuted },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.m, padding: space.l },

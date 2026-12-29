@@ -20,7 +20,7 @@ import { choices } from "../collection.ts";
 import { Cover } from "../Cover.tsx";
 import { formatDate, formatPrice, known, parsePrice, toDate, toIso } from "../format.ts";
 import { useAddCopy, useAddRecord, useDeleteCopy, useRecord, useRecords, useUpdateCopy } from "../queries.ts";
-import { Screen, useBackToCollection, Waiting } from "../Screen.tsx";
+import { Screen, useBackToTabs, Waiting } from "../Screen.tsx";
 
 /**
  * "Your copy": changes a copy (record and copy given), adds one to a record in
@@ -33,10 +33,10 @@ export function CopyScreen() {
   return chosen ? <NewRecord chosen={chosen} /> : <Redirect href="/" />;
 }
 
-/** Goes to a record's page, with only the collection behind it. */
+/** Goes to a record's page, with only the tabs behind it. */
 function useShowRecord() {
   const router = useRouter();
-  const back = useBackToCollection();
+  const back = useBackToTabs();
   return (id: number) => {
     back();
     router.push({ pathname: "/record/[id]", params: { id: String(id) } });
@@ -78,7 +78,7 @@ function AnotherCopy({ record }: { record: RecordPage }) {
 
 function ExistingCopy({ record, copy }: { record: RecordPage; copy: Copy }) {
   const router = useRouter();
-  const back = useBackToCollection();
+  const back = useBackToTabs();
   const update = useUpdateCopy();
   const remove = useDeleteCopy();
   const last = record.copies.length === 1;

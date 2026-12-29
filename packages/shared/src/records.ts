@@ -15,7 +15,7 @@ export const conditionNames: Record<Condition, string> = {
 };
 
 /** Text someone typed: trimmed, and null when nothing is left. */
-const typed = (max: number) =>
+export const typed = (max: number) =>
   z
     .string()
     .trim()

@@ -13,7 +13,7 @@ SplashScreen.preventAutoHideAsync();
 AppState.addEventListener("change", (state) => focusManager.setFocused(state === "active"));
 
 /** The screens that need a login. Logging out closes them. */
-const SCREENS = ["add", "search", "result", "pressing", "by-hand", "copy", "record/[id]", "settings", "discogs", "import", "connection"];
+const SCREENS = ["add", "search", "result", "pressing", "by-hand", "copy", "record/[id]", "want/[id]", "settings", "discogs", "import", "connection"];
 
 export default function Layout() {
   const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
@@ -37,7 +37,7 @@ function Screens() {
   return (
     <CheckingProvider>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.background }, animation: "fade" }}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
         <Stack.Screen name="auth" />
         <Stack.Protected guard={home !== null}>
           {SCREENS.map((name) => (

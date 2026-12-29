@@ -9,6 +9,7 @@ import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
 import { SourceError } from "./sources/client.ts";
 import type { CollectionItem, CollectionNames, Discogs } from "./sources/discogs.ts";
+import { dropFoundWants } from "./wants.ts";
 
 /** How often a page is asked for before giving up. */
 const ATTEMPTS = 4;
@@ -109,7 +110,10 @@ export class DiscogsImporter {
       const adding = [...ready, ...choices.flatMap(({ item }) => (wanted.has(item.instanceId) ? [item] : []))];
       // Oldest first, so IDs follow the order they were added in.
       adding.sort((a, b) => (a.addedAt ?? "").localeCompare(b.addedAt ?? ""));
-      const ids = new Map(owned.flatMap(({ id, source, sourceId }) => (source === "discogs" && sourceId ? [[sourceId, id] as const] : [])));
+      // Not only the ones in the collection: the wantlist's are here too.
+      const known = await tx.select({ id: releases.id, sourceId: releases.sourceId }).from(releases).where(eq(releases.source, "discogs"));
+      const ids = new Map(known.map(({ id, sourceId }) => [sourceId, id]));
+      const releaseIds = new Set<number>();
       for (const item of adding) {
         const { sourceId } = item.release;
         let releaseId = ids.get(sourceId);
@@ -121,6 +125,7 @@ export class DiscogsImporter {
           releaseId = row!.id;
           ids.set(sourceId, releaseId);
         }
+        releaseIds.add(releaseId);
         await tx.insert(copies).values({
           ...toCopy(item, names),
           id: randomUUID(),
@@ -130,6 +135,7 @@ export class DiscogsImporter {
           addedAt: item.addedAt ?? undefined,
         });
       }
+      await dropFoundWants(tx, [...releaseIds]);
       return adding.length;
     });
     if (added > 0) this.options.onAdded?.();
