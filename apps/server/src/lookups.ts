@@ -2,7 +2,7 @@ import type { Album, AlbumPressing, DiscogsStatus, LookupResult, LookupSource, P
 import type { Db } from "./db/client.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
-import { SourceError, type SourceOptions } from "./sources/client.ts";
+import { PartialAnswer, SourceError, type SourceOptions } from "./sources/client.ts";
 import { Discogs } from "./sources/discogs.ts";
 import { MusicBrainz } from "./sources/musicbrainz.ts";
 import type { Release } from "./sources/types.ts";
@@ -113,6 +113,7 @@ export class Lookups {
       } catch (err) {
         if (!(err instanceof SourceError)) throw err;
         problem = errorMessage(err);
+        if (err instanceof PartialAnswer) return { source: "discogs", albums: toAlbums(err.found), problem };
       }
     }
     try {

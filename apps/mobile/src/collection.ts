@@ -66,7 +66,8 @@ export function byAlbum(records: CollectionRecord[]): CollectionRecord[][] {
   /** Where in `albums` each ID and name is. Two of the same album share one of these, so only those need comparing. */
   const places = new Map<string, Set<number>>();
   for (const record of records) {
-    const keys = [`${record.source} ${record.albumId}`, albumKey(record)].map((key) => places.get(key) ?? places.set(key, new Set()).get(key)!);
+    const names = record.albumId === null ? [albumKey(record)] : [`${record.source} ${record.albumId}`, albumKey(record)];
+    const keys = names.map((key) => places.get(key) ?? places.set(key, new Set()).get(key)!);
     const near = [...new Set(keys.flatMap((found) => [...found]))].sort((a, b) => a - b);
     // With all of them: one typed by hand can have the name of two albums.
     const place = near.find((i) => albums[i]!.every((other) => sameAlbum(other, record))) ?? albums.length;

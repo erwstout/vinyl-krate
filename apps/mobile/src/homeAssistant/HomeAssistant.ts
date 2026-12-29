@@ -69,10 +69,8 @@ export class HomeAssistant {
     try {
       this.ingress = await this.openWith(kept ?? (await this.newTokens()));
     } catch (err) {
-      if (!(err instanceof TokenRefused)) throw err;
-      this.tokens = null;
       // An older token can have ended early, such as when a clock was set. A new one that is refused won't get better: Home Assistant counts those.
-      if (!kept) throw err;
+      if (!kept || !(err instanceof TokenRefused)) throw err;
       this.ingress = await this.openWith(await this.newTokens());
     }
     return this.ingress;
@@ -83,8 +81,14 @@ export class HomeAssistant {
     return this.tokens;
   }
 
-  private openWith({ accessToken }: Tokens): Promise<Ingress> {
-    return withSocket(this.platform, this.login.address, accessToken, openIngress);
+  private async openWith({ accessToken }: Tokens): Promise<Ingress> {
+    try {
+      return await withSocket(this.platform, this.login.address, accessToken, openIngress);
+    } catch (err) {
+      // Never tried again: each refusal counts.
+      if (err instanceof TokenRefused) this.tokens = null;
+      throw err;
+    }
   }
 
   private sendThrough(ingress: Ingress, path: string, init: RequestInit): Promise<Response> {

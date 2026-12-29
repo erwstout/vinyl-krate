@@ -27,6 +27,7 @@ import {
   wantsSchema,
   z,
 } from "@vinylkrate/shared";
+import { afterChange } from "./afterChange.ts";
 import { type Api, done, read } from "./api.ts";
 import { withCopy } from "./collection.ts";
 import { MINUTE, SECOND } from "./time.ts";
@@ -140,7 +141,7 @@ export function useAlbumPressings({ source, albumId, artist }: Album, enabled: b
 }
 
 /**
- * A change to the collection or the wantlist. What is added to the one can leave the other. It is done once it is saved: loading everything again goes on behind it.
+ * A change to the collection or the wantlist. It is done once it is saved: loading everything again goes on behind it.
  * `show` puts the change in what is loaded already: a form that opens before the rest is in would else start from the old values, and save those again.
  */
 function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>, show?: (queries: QueryClient, input: Input) => void) {
@@ -148,10 +149,7 @@ function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Re
   const queries = useQueryClient();
   return useMutation({
     mutationFn: (input: Input) => change(api, input),
-    onSuccess: (_result, input) => {
-      show?.(queries, input);
-      for (const key of ["records", "wants", "artist-photos"]) void queries.invalidateQueries({ queryKey: [key] });
-    },
+    onSuccess: (_result, input) => afterChange(queries, show && (() => show(queries, input))),
   });
 }
 

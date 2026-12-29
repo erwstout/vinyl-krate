@@ -9,7 +9,7 @@ import { CheckingProvider } from "../Checking.tsx";
 import { SessionProvider, useSession } from "../Session.tsx";
 
 SplashScreen.preventAutoHideAsync();
-// Coming back to the app loads what others in the household changed.
+// Coming back to the app loads what others in the household changed, unless it was loaded a moment ago.
 AppState.addEventListener("change", (state) => focusManager.setFocused(state === "active"));
 
 /** The screens that need a login. Logging out closes them. */

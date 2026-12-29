@@ -1,5 +1,5 @@
 import { type AlbumPressing, barcodeDigits, barcodeForms, type Pressing, z } from "@vinylkrate/shared";
-import { commaList, items, list, opt, SourceClient, SourceError, type SourceOptions, yearOf } from "./client.ts";
+import { commaList, items, list, opt, PartialAnswer, SourceClient, SourceError, type SourceOptions, yearOf } from "./client.ts";
 import type { Release } from "./types.ts";
 
 const API = "https://api.discogs.com";
@@ -146,15 +146,16 @@ export class Discogs {
     return answer.username;
   }
 
+  /** Throws a PartialAnswer when only one of its searches got one. */
   async searchText(text: string, signal?: AbortSignal): Promise<Pressing[]> {
     // The general search mixes everything, so ask for the number by itself too: those come first.
     const searches: Record<string, string>[] = looksLikeNumber(text) ? [{ catno: text }, { q: text }] : [{ q: text }];
     const answers = await Promise.allSettled(searches.map((search) => this.search(search, signal)));
-    const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : []));
+    const all = answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : []));
+    const found = [...new Map(all.map((p) => [p.sourceId, p])).values()];
     const failed = answers.find((answer) => answer.status === "rejected");
-    // What one search found is worth showing when the other gets no answer.
-    if (failed && (found.length === 0 || !(failed.reason instanceof SourceError))) throw failed.reason;
-    return [...new Map(found.map((p) => [p.sourceId, p])).values()];
+    if (failed) throw found.length > 0 && failed.reason instanceof SourceError ? new PartialAnswer(found, failed.reason) : failed.reason;
+    return found;
   }
 
   async searchBarcode(barcode: string, signal?: AbortSignal): Promise<Pressing[]> {

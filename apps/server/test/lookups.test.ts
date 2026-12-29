@@ -111,7 +111,11 @@ describe("searching", () => {
 
   it("keeps what the search by number found when the other one fails", async () => {
     const { lookups } = await lookupsWith({ "catno=": { results: [discogsHit] }, "/database/search": new Response("", { status: 500 }) });
-    expect(await lookups.searchText("FTH-1021")).toMatchObject({ source: "discogs", albums: [{ albumId: "70" }], problem: null });
+    expect(await lookups.searchText("FTH-1021")).toMatchObject({
+      source: "discogs",
+      albums: [{ albumId: "70" }],
+      problem: "Discogs answered with an error (500)",
+    });
     const nothing = await lookupsWith({ "catno=": { results: [] }, "/database/search": new Response("", { status: 500 }) });
     expect(await nothing.lookups.searchText("FTH-1021")).toMatchObject({ albums: [], problem: "Discogs answered with an error (500)" });
   });

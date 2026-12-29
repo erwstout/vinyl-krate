@@ -150,7 +150,9 @@ describe("requests through ingress", () => {
     expect((await home.fetch("/api/connection")).status).toBe(200);
 
     // Not even a new one: asking on and on would get this address banned.
-    const { add } = ha.state.accessTokens;
+    let tried = 0;
+    const { add, has } = ha.state.accessTokens;
+    ha.state.accessTokens.has = () => ++tried === 0;
     ha.state.accessTokens.add = () => ha.state.accessTokens;
     ha.state.accessTokens.clear();
     ha.state.sessions.clear();
@@ -158,8 +160,11 @@ describe("requests through ingress", () => {
     const before = asked();
     await expect(home.fetch("/api/connection")).rejects.toMatchObject({ problem: "unexpected" });
     expect(asked()).toBe(before + 1);
+    await expect(home.fetch("/api/connection")).rejects.toMatchObject({ problem: "unexpected" });
+    expect(asked()).toBe(before + 2);
+    expect(tried).toBe(3);
     expect(refused).not.toHaveBeenCalled();
-    ha.state.accessTokens.add = add;
+    Object.assign(ha.state.accessTokens, { add, has });
     expect((await home.fetch("/api/connection")).status).toBe(200);
   });
 

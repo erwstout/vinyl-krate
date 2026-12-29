@@ -36,6 +36,16 @@ export class SourceError extends AppError {
   }
 }
 
+/** Only part of a search worked. What it did find is worth showing, with why there may be more. */
+export class PartialAnswer<Item> extends SourceError {
+  readonly found: Item[];
+
+  constructor(found: Item[], why: SourceError) {
+    super(why.message, why.answered);
+    this.found = found;
+  }
+}
+
 export interface SourceOptions {
   fetch?: typeof fetch;
   /** Gap between calls. Default: what the source allows. */
