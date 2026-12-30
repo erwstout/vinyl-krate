@@ -68,7 +68,7 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: mine ? color.accent : color.paper }]}>
       <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <IconButton icon="close" label="Close" color={color.onPaper} onPress={close} style={styles.close} />
         <Text variant="title" style={styles.headline} role="heading">
           {/* The last word on its own line, so it can be this large. */}

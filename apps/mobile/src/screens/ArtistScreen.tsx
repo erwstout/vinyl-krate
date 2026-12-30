@@ -47,7 +47,7 @@ export function ArtistScreen() {
   const discogsPhoto = photo ? null : (discogs.data?.url ?? null);
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         <View style={[styles.top, { minHeight: photoHeight + BELOW }]}>
           <View style={styles.photo}>
             <ArtistPhoto name={name} photo={photo} discogs={discogsPhoto} records={own} width={width} height={photoHeight} large />

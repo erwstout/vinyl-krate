@@ -36,7 +36,7 @@ export function LoginScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Image source={wordmark} style={styles.wordmark} contentFit="contain" alt="VinylKrate" />
           <View style={styles.intro}>
             <Text variant="title">Your records, on your own server</Text>

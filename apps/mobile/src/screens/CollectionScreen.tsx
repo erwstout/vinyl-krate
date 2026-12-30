@@ -79,6 +79,7 @@ function Wall({ records, refresh }: { records: CollectionRecord[]; refresh: Refr
   const rows = useMemo(() => Array.from({ length: Math.ceil(records.length / 3) }, (_, row) => records.slice(row * 3, row * 3 + 3)), [records]);
   return (
     <FlatList
+      showsVerticalScrollIndicator={false}
       data={rows}
       contentContainerStyle={{ paddingBottom: tabBar }}
       keyExtractor={(row) => String(row[0]?.id)}
@@ -118,6 +119,7 @@ function List({ records, sort, refresh }: { records: CollectionRecord[]; sort: S
   return (
     <View style={styles.screen}>
       <FlatList
+        showsVerticalScrollIndicator={false}
         ref={list}
         data={records}
         contentContainerStyle={{ paddingBottom: tabBar }}
