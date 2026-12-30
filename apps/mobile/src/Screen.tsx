@@ -25,7 +25,7 @@ export function Screen({ title, header, children, footer }: ScreenProps) {
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {header ?? <IconButton icon="back" label="Back" onPress={() => router.back()} style={styles.back} />}
           {title && <Text variant="title">{title}</Text>}
           {children}

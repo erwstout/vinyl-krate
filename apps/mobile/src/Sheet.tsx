@@ -23,7 +23,9 @@ export function Sheet({ title, children, buttons, onClose }: SheetProps) {
           </Text>
           <IconButton icon="close" label="Close" onPress={onClose} style={styles.close} />
         </View>
-        <ScrollView contentContainerStyle={styles.groups}>{children}</ScrollView>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.groups}>
+          {children}
+        </ScrollView>
         {buttons && <View style={styles.buttons}>{buttons}</View>}
       </View>
     </Modal>

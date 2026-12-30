@@ -29,7 +29,7 @@ function RecordDetails({ record, complete, error, onRetry }: { record: RecordPag
 
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={[styles.screen, { backgroundColor: record.color ?? color.card }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} style={styles.back} />
         {/* The record stays on screen when loading it again fails. */}
         {error && (

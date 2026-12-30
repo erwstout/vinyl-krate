@@ -105,6 +105,7 @@ function Review({ state, add }: { state: Extract<DiscogsImport, { status: "ready
   return (
     <SafeAreaView style={styles.screen}>
       <FlatList
+        showsVerticalScrollIndicator={false}
         data={choices}
         keyExtractor={({ instanceId }) => String(instanceId)}
         extraData={chosen}
