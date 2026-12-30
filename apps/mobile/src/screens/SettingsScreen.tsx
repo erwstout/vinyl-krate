@@ -1,11 +1,14 @@
 import { errorMessage } from "@vinylkrate/shared";
 import { Button, color, Icon, space, Text } from "@vinylkrate/ui";
+import Constants from "expo-constants";
 import { type Href, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { useDiscogs } from "../queries.ts";
 import { Screen } from "../Screen.tsx";
 import { useConnection, useSession } from "../Session.tsx";
+
+const app = Constants.expoConfig;
 
 export function SettingsScreen() {
   const { home } = useConnection();
@@ -41,6 +44,9 @@ export function SettingsScreen() {
       <Group name="Your data">
         <Row name="Import from Discogs" to="/import" />
       </Group>
+      <Group name="About">
+        <Row name="Version" value={`${app?.version} (build ${app?.android?.versionCode})`} />
+      </Group>
       <Button label="Log out" variant="quiet" onPress={confirm} />
     </Screen>
   );
@@ -55,15 +61,22 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-function Row({ name, value = "", to }: { name: string; value?: string; to: Href }) {
+/** Without `to`, it only shows its value. */
+function Row({ name, value = "", to }: { name: string; value?: string; to?: Href }) {
   const router = useRouter();
-  return (
-    <Pressable role="link" onPress={() => router.push(to)} style={styles.row}>
+  const content = (
+    <>
       <Text variant="label">{name}</Text>
       <Text variant="small" tone="muted" numberOfLines={1} style={styles.value}>
         {value}
       </Text>
-      <Icon name="forward" size={15} color={color.textMuted} />
+      {to && <Icon name="forward" size={15} color={color.textMuted} />}
+    </>
+  );
+  if (!to) return <View style={styles.row}>{content}</View>;
+  return (
+    <Pressable role="link" onPress={() => router.push(to)} style={styles.row}>
+      {content}
     </Pressable>
   );
 }

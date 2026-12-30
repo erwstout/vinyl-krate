@@ -108,7 +108,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # app-version.mjs reads the tags and the commits since
       - uses: ./.github/actions/setup
+      - name: Version to show in the app's Settings
+        run: |
+          version=$(node .github/scripts/app-version.mjs)
+          echo "VINYLKRATE_VERSION=$version" | tee -a "$GITHUB_ENV"
       - name: Build
         working-directory: apps/mobile
         env:
