@@ -36,13 +36,17 @@ export async function readKept(text: KeptText, address: string): Promise<Kept | 
 
 /** Shows the lists of the last time. They count as old, so whatever shows them loads them again right away. */
 export function showKept(queries: QueryClient, { lists }: Kept): void {
-  for (const name of NAMES) if (lists[name]) queries.setQueryData([name], lists[name], { updatedAt: KEPT_AT });
+  for (const name of NAMES) {
+    // Not `setQueryData`: a tab that isn't open yet would lose its list after five minutes.
+    const query = queries.getQueryCache().build(queries, { queryKey: [name], gcTime: Number.POSITIVE_INFINITY });
+    if (lists[name]) query.setData(lists[name], { updatedAt: KEPT_AT, manual: true });
+  }
 }
 
 /** The age of a list that is from the last time. */
 const KEPT_AT = 0;
 
-/** Whether a list is still the one from the last time. Fine to look at, but a form that starts from it could save old values. */
+/** Whether a list is still the one from the last time. Fine to look at, but not to say that something isn't in it, or to start a form from. */
 export const isKept = ({ dataUpdatedAt }: { dataUpdatedAt: number }): boolean => dataUpdatedAt === KEPT_AT;
 
 /** Keeps the lists each time the server sent other ones. Returns what ends it. */

@@ -41,7 +41,7 @@ const whileCoverPending = (records: CollectionRecord[] | undefined, wait: number
 /** How long the large lists count as fresh. Without it every screen that opens loads them again, over whatever signal a store has. Changes made here always do. */
 const LIST_FRESH = MINUTE;
 
-/** What comes from the household's own database stays while the app is open, so going back to it never starts with a spinner. It still loads again behind that. */
+/** The lists stay while the app is open, so going back to it never starts with a spinner. It still loads again behind that. */
 const KEPT = { gcTime: Number.POSITIVE_INFINITY };
 
 export const recordsOptions = (api: Api) => ({
@@ -58,6 +58,13 @@ export function useRecords() {
     ...recordsOptions(api),
     refetchInterval: ({ state: { data } }) => whileCoverPending(data, 15 * SECOND),
   });
+}
+
+/** The same, for telling what isn't in it: missing while it is only known from the last time the app was open. */
+export function useCurrentRecords() {
+  const collection = useRecords();
+  const { data, error, refetch } = collection;
+  return { data: isKept(collection) ? undefined : data, error, refetch };
 }
 
 const wantsOptions = (api: Api) => ({
@@ -80,7 +87,7 @@ export function useWants() {
 export function useRecord(id: number) {
   const { api } = useConnection();
   return useQuery({
-    ...KEPT,
+    // Not kept for longer than usual: "Your copy" starts from it, and would save old values.
     queryKey: ["records", id],
     queryFn: () => read(api.records[":id"].$get({ param: { id: String(id) } }), recordPageSchema),
     refetchInterval: ({ state: { data } }) => (data?.detailsPending ? 15 * SECOND : whileCoverPending(data && [data], 5 * SECOND)),
@@ -194,6 +201,9 @@ function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Re
   });
 }
 
+/** One change doesn't make the rest of a list newer. */
+const sameAge = (queries: QueryClient, list: string) => ({ updatedAt: queries.getQueryState([list])?.dataUpdatedAt });
+
 export const useAddRecord = () => useChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
 
 export const useAddCopy = () =>
@@ -206,7 +216,7 @@ export const useUpdateCopy = () =>
     (api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })),
     (queries, { id, fields }) => {
       const saved = copyFieldsSchema.parse(fields);
-      queries.setQueryData<CollectionRecord[]>(["records"], (records) => records?.map((record) => withCopy(record, id, saved)));
+      queries.setQueryData<CollectionRecord[]>(["records"], (records) => records?.map((record) => withCopy(record, id, saved)), sameAge(queries, "records"));
       const pages = { queryKey: ["records"], predicate: ({ queryKey }: Query) => queryKey.length > 1 };
       queries.setQueriesData<RecordPage>(pages, (record) => record && withCopy(record, id, saved));
     },
@@ -221,7 +231,7 @@ export const useUpdateWant = () =>
     (api, { id, fields }: { id: number; fields: ChangeWant }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })),
     (queries, { id, fields }) => {
       const saved = wantFieldsSchema.parse(fields);
-      queries.setQueryData<Want[]>(["wants"], (wants) => wants?.map((want) => (want.id === id ? { ...want, ...saved } : want)));
+      queries.setQueryData<Want[]>(["wants"], (wants) => wants?.map((want) => (want.id === id ? { ...want, ...saved } : want)), sameAge(queries, "wants"));
     },
   );
 

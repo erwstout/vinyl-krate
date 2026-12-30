@@ -43,7 +43,7 @@ export function Cover({ source, preview, title, artist, size, plain, style }: Co
   );
   if (!hadNone) return image;
   return (
-    <View style={style}>
+    <View style={[{ width: size, height: size }, style]}>
       <View aria-hidden>
         <Sleeve title={title} artist={artist} size={size} plain={plain} />
       </View>

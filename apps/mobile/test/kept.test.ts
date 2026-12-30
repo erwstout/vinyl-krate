@@ -47,6 +47,9 @@ describe("what was on screen the last time", () => {
     expect(after.getQueryData(["records"])).toEqual(records);
     expect(after.getQueryData(["wants"])).toEqual(wants);
     expect(after.getQueryData(["artist-photos"])).toBeUndefined();
+    // Also for a tab that is opened later.
+    vi.advanceTimersByTime(3_600_000);
+    expect(after.getQueryData(["wants"])).toEqual(wants);
 
     const newer = [...records, testRecord(4, { copies: [copy] })];
     const queryFn = vi.fn(async () => newer);

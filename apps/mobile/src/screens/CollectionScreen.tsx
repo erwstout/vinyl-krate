@@ -10,6 +10,7 @@ import { Cover } from "../Cover.tsx";
 import { FilterSheet } from "../FilterSheet.tsx";
 import { type Filters, filterRecords, letterOf, noFilters, type Sort, sortRecords, sorts } from "../collection.ts";
 import { count, known, isRepressing } from "../format.ts";
+import { isKept } from "../kept.ts";
 import { useOpenRecord } from "../open.ts";
 import { useDiscogs, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
@@ -21,7 +22,8 @@ const layouts = { wall: "Wall view", list: "List view" } as const;
 type Layout = keyof typeof layouts;
 
 export function CollectionScreen() {
-  const { data: records, error, refetch } = useRecords();
+  const collection = useRecords();
+  const { data: records, error, refetch } = collection;
   const refresh = usePullRefresh(refetch);
   const [layout, setLayout] = useState<Layout>("wall");
   const [sort, setSort] = useState<Sort>("newest");
@@ -31,7 +33,8 @@ export function CollectionScreen() {
   const filtered = Object.values(filters).flat().length;
   const order = known(sorts[sort], filtered > 0 ? count(filtered, "filter") : null);
 
-  if (!records) {
+  // An empty crate can have been filled since the last time.
+  if (!records || (records.length === 0 && isKept(collection))) {
     return (
       <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
         <TabTitle title="Collection" order={order} />

@@ -14,10 +14,10 @@ import { Section, Waiting } from "../Screen.tsx";
 export function RecordScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { data: record, complete, error, refetch } = useRecordPage(id);
-  return record ? <RecordDetails record={record} complete={complete} error={error} /> : <Waiting error={error} onRetry={refetch} />;
+  return record ? <RecordDetails record={record} complete={complete} error={error} onRetry={refetch} /> : <Waiting error={error} onRetry={refetch} />;
 }
 
-function RecordDetails({ record, complete, error }: { record: RecordPage; complete: boolean; error: Error | null }) {
+function RecordDetails({ record, complete, error, onRetry }: { record: RecordPage; complete: boolean; error: Error | null; onRetry: () => void }) {
   const router = useRouter();
   const openArtist = useOpenArtist();
   const { width } = useWindowDimensions();
@@ -37,6 +37,7 @@ function RecordDetails({ record, complete, error }: { record: RecordPage; comple
             {error.message}
           </Text>
         )}
+        {error && !complete && <Button label="Try again" variant="quiet" onPress={onRetry} />}
         <View style={{ height: size }}>
           <Disc size={size * 0.94} left={size * 0.36} />
           <Cover source={record.cover ?? discogsCover.data?.url ?? null} preview={record.thumb} title={title} artist={artist} size={size} />

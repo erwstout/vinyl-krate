@@ -8,6 +8,7 @@ import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
 import { copiesText, inReleaseOrder, listArtists, nameSize, ownedText, wantsBy } from "../artists.ts";
 import { Cover } from "../Cover.tsx";
 import { known, withOriginal } from "../format.ts";
+import { isKept } from "../kept.ts";
 import { openLink } from "../openLink.ts";
 import { useOpenRecord } from "../open.ts";
 import { useArtistPhotos, useDiscogsArtist, useRecords, useWants } from "../queries.ts";
@@ -24,14 +25,18 @@ export function ArtistScreen() {
   const asked = [params.name ?? ""].flat()[0] ?? "";
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { data: records, error, refetch } = useRecords();
+  const collection = useRecords();
+  const { data: records, error, refetch } = collection;
   const wants = useWants();
   const photos = useArtistPhotos();
   const key = artistKey(asked);
   const artist = useMemo(() => listArtists(records ?? []).find((one) => one.key === key), [records, key]);
   const photo = photos.data?.get(key) ?? null;
   // Not while the server may still answer with a stored one.
-  const discogs = useDiscogsArtist(artist?.records.find(({ source }) => source === "discogs")?.id, !photos.isPending && photo === null);
+  const discogs = useDiscogsArtist(
+    artist?.records.find(({ source }) => source === "discogs")?.id,
+    photo === null && !(photos.isPending || (isKept(photos) && photos.isFetching)),
+  );
 
   if (!records) return <Waiting error={error} onRetry={refetch} />;
   const own = artist?.records ?? [];
@@ -51,7 +56,7 @@ export function ArtistScreen() {
           <Text variant="title" style={{ fontSize: size, lineHeight: size * 0.95, letterSpacing: size * -0.035 }}>
             {name}
           </Text>
-          <Text>{own.length > 0 ? ownedText(own) : "Nothing in your collection"}</Text>
+          <Text>{own.length > 0 ? ownedText(own) : isKept(collection) ? "" : "Nothing in your collection"}</Text>
         </View>
         <View style={styles.content}>
           {own.length > 0 && (

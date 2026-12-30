@@ -16,6 +16,8 @@ interface ServerImageProps {
   contentPosition?: ImageContentPosition;
   /** How it replaces what was there. */
   transition?: ImageProps["transition"];
+  /** Really loads it, to find out whether that works: nothing the phone has already counts. */
+  uncached?: boolean;
   onLoad?: () => void;
   /** Once it has failed with a new session too. */
   onError?: (message: string) => void;
@@ -25,8 +27,8 @@ interface ServerImageProps {
  * An image from VinylKrate's server. Images load outside `home.fetch`, so this
  * gives them the session and gets a new one when loading fails.
  */
-export function ServerImage({ home, path, preview = null, alt, style, contentPosition, transition, onLoad, onError }: ServerImageProps) {
-  const [request, setRequest] = useState(() => home.imageNow(path));
+export function ServerImage({ home, path, preview = null, alt, style, contentPosition, transition, uncached = false, onLoad, onError }: ServerImageProps) {
+  const [request, setRequest] = useState(() => (uncached ? null : home.imageNow(path)));
   const placeholder = useMemo(() => (request && preview !== null && preview !== path ? home.imageNow(preview) : null), [home, request, preview, path]);
   /** The loading of one path. Answers that come after it was replaced are dropped. */
   const attempt = useRef({ current: false, retried: false });
@@ -36,7 +38,7 @@ export function ServerImage({ home, path, preview = null, alt, style, contentPos
   const load = useCallback(
     (failed?: ImageRequest) => {
       const mine = attempt.current;
-      const now = failed ? null : home.imageNow(path);
+      const now = failed || uncached ? null : home.imageNow(path);
       // The same request again would draw every picture twice.
       if (now) return setRequest((last) => (last?.uri === now.uri && last.ingress === now.ingress ? last : now));
       home.image(path, failed).then(
@@ -44,7 +46,7 @@ export function ServerImage({ home, path, preview = null, alt, style, contentPos
         (err: unknown) => mine.current && report.current?.(errorMessage(err)),
       );
     },
-    [home, path],
+    [home, path, uncached],
   );
 
   useEffect(() => {
@@ -72,7 +74,7 @@ export function ServerImage({ home, path, preview = null, alt, style, contentPos
       style={style}
       contentPosition={contentPosition}
       // From the disk alone, a picture that was just on screen is blank for a moment on the next one.
-      cachePolicy="memory-disk"
+      cachePolicy={uncached ? "none" : "memory-disk"}
       transition={transition}
       onLoad={onLoad}
       onError={({ error }) => retry(error)}
