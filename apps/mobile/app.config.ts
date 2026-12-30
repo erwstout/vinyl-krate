@@ -5,7 +5,7 @@ const fonts = "node_modules/@expo-google-fonts";
 const config: ExpoConfig = {
   name: "VinylKrate",
   slug: "vinylkrate",
-  // Android only installs a build over one with a lower number, so CI counts up.
+  // Settings shows this and the build number. CI passes both.
   version: process.env.VINYLKRATE_VERSION || "0.0.0",
   scheme: "vinylkrate",
   platforms: ["android"],
@@ -15,6 +15,7 @@ const config: ExpoConfig = {
   icon: "./assets/icon.png",
   android: {
     package: "io.github.erwstout.vinylkrate",
+    // Android only installs a build over one with a lower number, so CI counts up.
     versionCode: Number(process.env.VINYLKRATE_BUILD || 1),
     // A backup would put the Home Assistant login in the person's Google account.
     allowBackup: false,

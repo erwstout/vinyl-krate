@@ -83,7 +83,7 @@ On each push to `main` that calls for a release, the Release workflow runs CI an
 Changes for the next release collect on `release/next`:
 
 1. Open each PR against `release/next` and squash-merge it there under a title that says what it is, such as `fix: …` or `feat: …`. Nothing is released yet.
-2. Each merge runs CI on the changes together. The run's `vinylkrate-android` artifact is the app to try.
+2. Each merge runs CI on the changes together. The run's `vinylkrate-android` artifact is the app to try. Its Settings show the coming version and the CI run's number, such as `0.4.0 (build 45)`.
 3. To release, open a PR from `release/next` to `main` and use **Rebase and merge**, so every change counts towards the version and gets its own line in the changelog. Then approve the release.
 4. The Next release branch workflow then recreates `release/next` from `main`: right after the merge, and again once the release is out. Anything merged into it in the meantime is kept, on top of `main`.
 
