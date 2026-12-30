@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useChecking } from "../Checking.tsx";
 import { Cover } from "../Cover.tsx";
 import { choosePressing } from "../choosePressing.ts";
+import { isKept } from "../kept.ts";
 import { useWants } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { Group, Sheet } from "../Sheet.tsx";
@@ -19,7 +20,8 @@ const isWantSort = (name: string): name is WantSort => name in wantSorts;
 
 export function WantlistScreen() {
   const router = useRouter();
-  const { data: wants, error, refetch } = useWants();
+  const list = useWants();
+  const { data: wants, error, refetch } = list;
   const refresh = usePullRefresh(refetch);
   const [sort, setSort] = useState<WantSort>("store");
   const [choosing, setChoosing] = useState(false);
@@ -63,7 +65,9 @@ export function WantlistScreen() {
               </Text>
             )
           }
-          renderItem={({ item }) => <Row want={item} />}
+          extraData={isKept(list)}
+          // Someone can have picked another pressing since the last time the app was open.
+          renderItem={({ item }) => <Row want={item} current={!isKept(list)} />}
         />
       )}
       {choosing && (
@@ -89,7 +93,7 @@ export function WantlistScreen() {
   );
 }
 
-function Row({ want }: { want: Want }) {
+function Row({ want, current }: { want: Want; current: boolean }) {
   const router = useRouter();
   const { setChecked, setChosen } = useChecking();
   const { id, title, artist, thumb, anyPressing } = want;
@@ -127,7 +131,13 @@ function Row({ want }: { want: Want }) {
           </View>
         </View>
       </Pressable>
-      <Pressable role="button" aria-label={`Got it: ${title}`} onPress={gotIt} style={({ pressed }) => [styles.gotIt, pressed && styles.pressed]}>
+      <Pressable
+        role="button"
+        aria-label={`Got it: ${title}`}
+        onPress={gotIt}
+        disabled={!current}
+        style={({ pressed }) => [styles.gotIt, (pressed || !current) && styles.pressed]}
+      >
         <Text variant="small" style={styles.gotItLabel}>
           Got it
         </Text>
