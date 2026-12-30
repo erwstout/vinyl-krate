@@ -53,6 +53,7 @@ export function WantlistScreen() {
       )}
       {wants && wants.length > 0 && (
         <SectionList
+          showsVerticalScrollIndicator={false}
           sections={shelves}
           keyExtractor={(want) => String(want.id)}
           stickySectionHeadersEnabled={false}

@@ -48,6 +48,7 @@ export function ArtistsScreen() {
       )}
       {artists.length > 0 && (
         <FlatList
+          showsVerticalScrollIndicator={false}
           data={rows}
           keyExtractor={([first]) => first!.key}
           contentContainerStyle={{ paddingBottom: tabBar }}
