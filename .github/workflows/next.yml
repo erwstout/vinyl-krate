@@ -1,0 +1,42 @@
+name: Next release branch
+
+# Keeps release/next, where changes for the next release collect, on top of main
+# (see README → Releasing). Runs when main changes, so shipped commits leave the
+# branch while the release still waits for approval, and again when the Release
+# workflow ends, for its version and changelog commit: that push starts no workflow.
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: next
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  update:
+    name: Update release/next
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # pushes release/next
+      pull-requests: read # finds the last release PR
+      actions: write # starts CI on release/next
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: .github/scripts/update-next-branch.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

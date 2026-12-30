@@ -85,11 +85,13 @@ Changes for the next release collect on `release/next`:
 1. Open each PR against `release/next` and squash-merge it there under a title that says what it is, such as `fix: …` or `feat: …`. Nothing is released yet.
 2. Each merge runs CI on the changes together. The run's `vinylkrate-android` artifact is the app to try.
 3. To release, open a PR from `release/next` to `main` and use **Rebase and merge**, so every change counts towards the version and gets its own line in the changelog. Then approve the release.
-4. The Release workflow then recreates `release/next` from `main`. Anything merged into it in the meantime is kept, on top of `main`.
+4. The Next release branch workflow then recreates `release/next` from `main`: right after the merge, and again once the release is out. Anything merged into it in the meantime is kept, on top of `main`.
 
 The commits decide the version: one `feat:` among them makes it a minor. The release PR's title isn't one of those commits, but give it the type of its biggest change (`feat: release 0.4.0`, `fix: release 0.4.1`), so that a squash by mistake still gets the version right.
 
-A feature or fix merged straight to `main` is released alone, and `release/next` is then rebased on it. If that conflicts, the workflow's last job fails and leaves the branch alone: rebase it by hand. If two PRs each add a database migration, regenerate the one merged last.
+A feature or fix merged straight to `main` is released alone, and `release/next` is then rebased on it. If that conflicts, the workflow fails and leaves the branch alone: rebase it by hand.
+
+Commits get new hashes when they ship. A PR branch that was made from `release/next` before that needs `git rebase --onto origin/release/next <old release/next>`; the workflow's log has the old hash. If two PRs each add a database migration, regenerate the one merged last.
 
 ### Approving a release
 

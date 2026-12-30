@@ -5,7 +5,7 @@ name: Release
 # Order: ask for the next version (dry run) → CI → wait for the owner's approval →
 # build the image and push it without a tag → smoke-test it on amd64 and arm64 →
 # then, in one step, tag the image, commit CHANGELOG.md, tag main and create the
-# GitHub release. Last, point release/next at main for the next release.
+# GitHub release.
 # Pushes with no fix/feat/perf/revert commits release nothing.
 # After a failure, "Re-run failed jobs" picks up where it stopped.
 on:
@@ -209,20 +209,3 @@ jobs:
         run: .github/scripts/finish-github-release.sh "$VERSION"
         env:
           GH_TOKEN: ${{ github.token }}
-
-  next:
-    name: Update release/next
-    needs: [version, release]
-    # Also when nothing was due, or the release was rejected or failed: the
-    # commits are on main either way, so they have to leave release/next.
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # pushes release/next
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main # with the release commit, which is newer than this run's
-          fetch-depth: 0
-      - run: .github/scripts/update-next-branch.sh
