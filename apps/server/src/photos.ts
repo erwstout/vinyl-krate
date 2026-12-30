@@ -50,15 +50,16 @@ export class PhotoFinder extends BackgroundJob {
     return this.options.store.read(name);
   }
 
-  /** Cleans up after deleted records. */
+  /** Cleans up after deleted records, and looks again for photos whose files are gone. */
   protected override async prepare(): Promise<void> {
     const { db, store } = this.options;
     const collected = await this.collected();
     const rows = await db.select().from(artists);
-    const gone = rows.filter(({ key }) => !collected.has(key)).map(({ key }) => key);
+    const missing = await store.keepOnly(rows.flatMap(({ key, photo, thumb }) => (collected.has(key) ? [photo, thumb] : [])));
+    const isMissing = (name: string | null) => name !== null && missing.has(name);
+    const gone = rows.filter(({ key, photo, thumb }) => !collected.has(key) || isMissing(photo) || isMissing(thumb)).map(({ key }) => key);
     // In parts: SQLite takes only so many values at a time.
     for (let i = 0; i < gone.length; i += 500) await db.delete(artists).where(inArray(artists.key, gone.slice(i, i + 500)));
-    await store.keepOnly(rows.flatMap(({ key, photo, thumb }) => (collected.has(key) ? [photo, thumb] : [])));
   }
 
   async list(): Promise<ArtistPhotos> {

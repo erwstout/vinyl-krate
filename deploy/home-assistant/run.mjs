@@ -29,9 +29,11 @@ function giveToNode(folder) {
 
 const dir = process.env.VINYLKRATE_DATA_DIR ?? "/data/vinylkrate";
 mkdirSync(dir, { recursive: true });
+/** @param {string} path */
+const isNodes = (path) => (lstatSync(path, { throwIfNoEntry: false })?.uid ?? NODE) === NODE;
 // Root owns the folder on the first start, and everything in it after a
-// restored backup.
-if (lstatSync(dir).uid !== NODE) giveToNode(dir);
+// restored backup. Also the database alone, when someone copied one in.
+if (!isNodes(dir) || !isNodes(join(dir, "vinylkrate.db"))) giveToNode(dir);
 
 // Node's types mark these as missing on Windows.
 const linux = /** @type {Required<NodeJS.Process>} */ (process);

@@ -46,10 +46,12 @@ export class PictureStore {
     return readFile(join(this.dir, name)).catch(() => null);
   }
 
-  /** Deletes every file that isn't in `used`. */
-  async keepOnly(used: (string | null)[]): Promise<void> {
-    const kept = new Set(used);
-    for (const name of await readdir(this.dir)) if (!kept.has(name)) await rm(join(this.dir, name), { force: true });
+  /** Deletes every file that isn't in `used`. Returns the used names that have no file: a restored database can name pictures deleted since. */
+  async keepOnly(used: (string | null)[]): Promise<Set<string>> {
+    const kept = new Set(used.filter((name) => name !== null));
+    const missing = new Set(kept);
+    for (const name of await readdir(this.dir)) if (!missing.delete(name)) await rm(join(this.dir, name), { force: true });
+    return missing;
   }
 }
 

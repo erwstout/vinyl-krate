@@ -1,4 +1,4 @@
-import { manualRecordSchema } from "@vinylkrate/shared";
+import { MAX_CATALOG_NUMBER, MAX_LABEL, MAX_TITLE, manualRecordSchema } from "@vinylkrate/shared";
 import { Button, Text, TextField } from "@vinylkrate/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -31,10 +31,10 @@ export function ByHandScreen() {
   return (
     <Screen title="Add by hand" footer={<Button label="Next" onPress={next} />}>
       <Text tone="muted">For a record that no search finds.</Text>
-      <TextField label="Artist" autoCapitalize="words" maxLength={300} {...field("artist")} />
-      <TextField label="Title" autoCapitalize="words" maxLength={300} {...field("title")} />
-      <TextField label="Label" autoCapitalize="words" maxLength={200} {...field("label")} />
-      <TextField label="Catalog number" autoCapitalize="characters" autoCorrect={false} maxLength={100} {...field("catalogNumber")} />
+      <TextField label="Artist" autoCapitalize="words" maxLength={MAX_TITLE} {...field("artist")} />
+      <TextField label="Title" autoCapitalize="words" maxLength={MAX_TITLE} {...field("title")} />
+      <TextField label="Label" autoCapitalize="words" maxLength={MAX_LABEL} {...field("label")} />
+      <TextField label="Catalog number" autoCapitalize="characters" autoCorrect={false} maxLength={MAX_CATALOG_NUMBER} {...field("catalogNumber")} />
       <TextField label="Year" inputMode="numeric" maxLength={4} {...field("year")} />
     </Screen>
   );

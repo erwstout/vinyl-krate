@@ -1,5 +1,5 @@
 import { z } from "@vinylkrate/shared";
-import { ConnectionError, parseJson, type Platform, understood } from "./platform.ts";
+import { ConnectionError, parseJson, type Platform, TIMEOUT_MS, understood } from "./platform.ts";
 
 /** Home Assistant's answer to a command it refused. */
 export class CommandError extends Error {
@@ -9,6 +9,13 @@ export class CommandError extends Error {
     super(message);
     this.name = "CommandError";
     this.code = code;
+  }
+}
+
+/** Home Assistant doesn't accept the access token. The login it came from can still be good: only asking for another token tells. */
+export class TokenRefused extends ConnectionError {
+  constructor() {
+    super("unexpected", "Home Assistant refused the connection. Try again in a minute.");
   }
 }
 
@@ -22,8 +29,6 @@ const messageSchema = z.object({
   result: z.unknown().optional(),
   error: z.object({ code: z.string(), message: z.string() }).nullish(),
 });
-
-const TIMEOUT_MS = 15_000;
 
 /**
  * Opens Home Assistant's WebSocket, logs in, runs `work` and closes it again.
@@ -43,7 +48,7 @@ export function withSocket<T>(platform: Platform, address: string, accessToken: 
     };
     const fail = (err: Error) => finish(() => reject(err));
     const lost = () => fail(new ConnectionError("unreachable", "The connection to Home Assistant was lost."));
-    const timer = setTimeout(lost, TIMEOUT_MS);
+    const timer = setTimeout(lost, platform.timeoutMs ?? TIMEOUT_MS);
 
     const command: Command = async (message, schema) => {
       const result = await new Promise<unknown>((resolve, reject) => {
@@ -63,7 +68,7 @@ export function withSocket<T>(platform: Platform, address: string, accessToken: 
       } else if (message.type === "auth_ok") {
         work(command).then((result) => finish(() => resolve(result)), fail);
       } else if (message.type === "auth_invalid") {
-        fail(new ConnectionError("login", "Home Assistant no longer accepts this login. Log in again."));
+        fail(new TokenRefused());
       } else if (message.type === "result" && message.id != null) {
         const answer = waiting.get(message.id);
         waiting.delete(message.id);

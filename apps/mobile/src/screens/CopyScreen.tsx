@@ -6,6 +6,8 @@ import {
   conditionNames,
   conditions,
   emptyCopy,
+  MAX_BOUGHT_AT,
+  MAX_CRATE,
   MAX_NOTES,
   type RecordPage,
 } from "@vinylkrate/shared";
@@ -19,6 +21,7 @@ import { type Chosen, useChecking } from "../Checking.tsx";
 import { choices } from "../collection.ts";
 import { Form, usePrice } from "../Form.tsx";
 import { formatDate, known, toDate, toIso, withOriginal } from "../format.ts";
+import { useOpenRecord } from "../open.ts";
 import { useAddCopy, useAddRecord, useDeleteCopy, useRecord, useRecords, useUpdateCopy } from "../queries.ts";
 import { Screen, useBackToTabs, Waiting } from "../Screen.tsx";
 
@@ -35,11 +38,11 @@ export function CopyScreen() {
 
 /** Goes to a record's page, with only the tabs behind it. */
 function useShowRecord() {
-  const router = useRouter();
+  const openRecord = useOpenRecord();
   const back = useBackToTabs();
   return (id: number) => {
     back();
-    router.push({ pathname: "/record/[id]", params: { id: String(id) } });
+    openRecord(id);
   };
 }
 
@@ -124,6 +127,7 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
   const price = usePrice(fields.paidCents);
   const set = (change: Partial<CopyFields>) => setFields((now) => ({ ...now, ...change }));
   const { crates } = choices(records);
+  const boughtOn = fields.boughtOn ? formatDate(fields.boughtOn) : "Pick a day";
 
   const save = () => {
     const paidCents = price.read();
@@ -134,6 +138,8 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
       value: fields.boughtOn ? toDate(fields.boughtOn) : new Date(),
       maximumDate: new Date(),
       onValueChange: (_event, date) => set({ boughtOn: toIso(date) }),
+      neutralButton: fields.boughtOn ? { label: "Clear" } : undefined,
+      onNeutralButtonPress: () => set({ boughtOn: null }),
     });
 
   return (
@@ -146,14 +152,20 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
         </View>
         <View style={[styles.half, styles.field]}>
           <Text variant="label">Bought on</Text>
-          <Pressable role="button" aria-label="Bought on" onPress={pickDate} style={styles.date}>
-            <Text tone={fields.boughtOn ? "normal" : "muted"}>{fields.boughtOn ? formatDate(fields.boughtOn) : "Pick a day"}</Text>
+          <Pressable role="button" aria-label={`Bought on: ${boughtOn}`} onPress={pickDate} style={styles.date}>
+            <Text tone={fields.boughtOn ? "normal" : "muted"}>{boughtOn}</Text>
           </Pressable>
         </View>
       </View>
-      <TextField label="Bought at" value={fields.boughtAt ?? ""} onChangeText={(boughtAt) => set({ boughtAt })} autoCapitalize="words" maxLength={200} />
+      <TextField
+        label="Bought at"
+        value={fields.boughtAt ?? ""}
+        onChangeText={(boughtAt) => set({ boughtAt })}
+        autoCapitalize="words"
+        maxLength={MAX_BOUGHT_AT}
+      />
       <View style={styles.field}>
-        <TextField label="Crate" value={fields.crate ?? ""} onChangeText={(crate) => set({ crate })} autoCapitalize="sentences" maxLength={100} />
+        <TextField label="Crate" value={fields.crate ?? ""} onChangeText={(crate) => set({ crate })} autoCapitalize="sentences" maxLength={MAX_CRATE} />
         {crates.length > 0 && (
           <View style={styles.crates}>
             {crates.map((crate) => (

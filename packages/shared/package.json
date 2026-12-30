@@ -5,7 +5,8 @@
   "description": "VinylKrate schemas and types shared by the server and the phone app.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

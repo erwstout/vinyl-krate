@@ -21,7 +21,7 @@ import type { Lookups } from "./lookups.ts";
 import { getSetting, setSetting } from "./settings.ts";
 import { SourceError } from "./sources/client.ts";
 import type { CollectionItem, CollectionNames, Discogs } from "./sources/discogs.ts";
-import { dropFoundWants } from "./foundWants.ts";
+import { dropFoundWants } from "./releases.ts";
 
 /** How often a page is asked for before giving up. */
 const ATTEMPTS = 4;

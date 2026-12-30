@@ -6,7 +6,7 @@ import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "reac
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
 import { type Artist, listArtists } from "../artists.ts";
-import { useOpenArtist } from "../openArtist.ts";
+import { useOpenArtist } from "../open.ts";
 import { count } from "../format.ts";
 import { useArtistPhotos, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";

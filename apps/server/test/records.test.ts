@@ -10,18 +10,27 @@ const newCopy = (fields: Partial<AddRecord["copy"]> = {}) => ({ ...emptyCopy, id
 
 async function collection() {
   const onRecordAdded = vi.fn();
+  const onTokenSaved = vi.fn();
   const { fetch, calls } = fakeFetch({
     "/oauth/identity": { username: "erin" },
     "/releases/900": discogsRelease,
     [`/release/${musicBrainzRelease.id}`]: musicBrainzRelease,
   });
-  const app = await testApp({ homeAssistant: false, fetch, onRecordAdded });
+  const app = await testApp({ homeAssistant: false, fetch, onRecordAdded, onTokenSaved });
   const send = (method: string, path: string, body?: unknown) =>
     app.request(`/api${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const get = async <T>(path: string) => (await (await app.request(`/api${path}`)).json()) as T;
   await send("PUT", "/settings/discogs", { token: TOKEN });
-  return { send, get, calls, onRecordAdded, records: () => get<CollectionRecord[]>("/records") };
+  return { send, get, calls, onRecordAdded, onTokenSaved, records: () => get<CollectionRecord[]>("/records") };
 }
+
+it("tells the work that waits for a token when there is one", async () => {
+  const { send, onTokenSaved } = await collection();
+  expect(onTokenSaved).toHaveBeenCalledOnce();
+  await send("PUT", "/settings/discogs", { token: "" });
+  await send("DELETE", "/settings/discogs");
+  expect(onTokenSaved).toHaveBeenCalledOnce();
+});
 
 describe("adding a record", () => {
   it("looks the pressing up once and keeps its details", async () => {

@@ -70,4 +70,9 @@ sudo chown -hR root:root "$data"
 start
 [ "$(docker exec "$name" stat -c %u /app /app/run.mjs | sort -u)" = 0 ] || fail "the chown followed a link out of the data folder"
 expect_node_owner "after a restore"
+# A nightly copy put in place by hand belongs to root too, in a folder that doesn't.
+docker stop "$name" >/dev/null
+sudo chown root:root "$data/vinylkrate/vinylkrate.db" && sudo chmod 600 "$data/vinylkrate/vinylkrate.db"
+start
+expect_node_owner "after copying a database in"
 echo "Home Assistant smoke test passed"
