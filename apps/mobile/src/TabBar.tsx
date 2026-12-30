@@ -7,8 +7,8 @@ import { type Edge, useSafeAreaInsets } from "react-native-safe-area-context";
 const HEIGHT = 62;
 const MARGIN = 14;
 
-/** For a tab's SafeAreaView: what scrolls goes on under the tab bar. */
-export const TAB_EDGES: Edge[] = ["top", "left", "right"];
+/** For a tab's SafeAreaView: the header is above it, and what scrolls goes on under the tab bar. */
+export const TAB_EDGES: Edge[] = ["left", "right"];
 
 /** How much the tab bar covers of the bottom of a screen, with some room above it. */
 export const useTabBarSpace = (): number => useSafeAreaInsets().bottom + HEIGHT + 2 * MARGIN;

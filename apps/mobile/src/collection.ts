@@ -1,4 +1,4 @@
-import { albumKey, type CollectionRecord, type CopyFields, plainText, sameAlbum, sortName } from "@vinylkrate/shared";
+import { albumKey, type CollectionRecord, type CopyFields, plainText, type RecordPage, sameAlbum, sortName } from "@vinylkrate/shared";
 
 export const sorts = { newest: "Newest first", artist: "Artist", title: "Title", year: "Year" } as const;
 export type Sort = keyof typeof sorts;
@@ -77,6 +77,9 @@ export function byAlbum(records: CollectionRecord[]): CollectionRecord[][] {
   }
   return albums;
 }
+
+/** A record's page as far as the list knows it, to show until the server has sent the rest. */
+export const asPage = (record: CollectionRecord): RecordPage => ({ ...record, tracks: [], details: [], sourceUrl: null });
 
 /** The record with other values for one of its copies, as the server will send it. */
 export const withCopy = <T extends CollectionRecord>(record: T, id: string, fields: CopyFields): T => ({

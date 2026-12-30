@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { Form, usePrice } from "../Form.tsx";
 import { PressingList } from "../PressingList.tsx";
+import { isKept } from "../kept.ts";
 import { useDeleteWant, useUpdateWant, useWants } from "../queries.ts";
 import { Screen, Waiting } from "../Screen.tsx";
 import { toAlbum } from "../wantlist.ts";
@@ -12,8 +13,10 @@ import { toAlbum } from "../wantlist.ts";
 /** What someone is looking for exactly. */
 export function WantScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
-  const { data: wants, error, refetch } = useWants();
-  if (!wants) return <Waiting error={error} onRetry={refetch} />;
+  const list = useWants();
+  const { data: wants, error, refetch } = list;
+  // Not from the last time the app was open: saving would undo what others changed since.
+  if (!wants || isKept(list)) return <Waiting error={error} onRetry={refetch} />;
   const want = wants.find((one) => one.id === id);
   return want ? <WantForm want={want} /> : <GoneWant />;
 }

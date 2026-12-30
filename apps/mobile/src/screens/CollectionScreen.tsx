@@ -1,12 +1,11 @@
 import type { CollectionRecord } from "@vinylkrate/shared";
-import { Button, color, font, Icon, IconButton, radius, space, Text } from "@vinylkrate/ui";
+import { Button, color, font, IconButton, radius, space, Text } from "@vinylkrate/ui";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, type RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import symbol from "../../assets/symbol-on-dark.png";
-import wordmark from "../../assets/wordmark-on-dark.png";
 import { Cover } from "../Cover.tsx";
 import { FilterSheet } from "../FilterSheet.tsx";
 import { type Filters, filterRecords, letterOf, noFilters, type Sort, sortRecords, sorts } from "../collection.ts";
@@ -15,13 +14,13 @@ import { useOpenRecord } from "../open.ts";
 import { useDiscogs, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
+import { TabTitle } from "../TabHeader.tsx";
 import { usePullRefresh } from "../usePullRefresh.tsx";
 
 const layouts = { wall: "Wall view", list: "List view" } as const;
 type Layout = keyof typeof layouts;
 
 export function CollectionScreen() {
-  const router = useRouter();
   const { data: records, error, refetch } = useRecords();
   const refresh = usePullRefresh(refetch);
   const [layout, setLayout] = useState<Layout>("wall");
@@ -32,13 +31,10 @@ export function CollectionScreen() {
   const filtered = Object.values(filters).flat().length;
   const order = known(sorts[sort], filtered > 0 ? count(filtered, "filter") : null);
 
-  // Settings stay in reach: the address may have changed.
   if (!records) {
     return (
       <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
-        <View style={styles.header}>
-          <TopBar />
-        </View>
+        <TabTitle title="Collection" order={order} />
         <Waiting error={error} onRetry={refetch} />
       </SafeAreaView>
     );
@@ -46,57 +42,24 @@ export function CollectionScreen() {
   if (records.length === 0) return <EmptyCollection />;
   return (
     <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
-      <View style={styles.header}>
-        <TopBar onSearch={() => router.push({ pathname: "/search", params: { from: "collection" } })} />
-        <View style={styles.titleRow}>
-          <View style={styles.title}>
-            <Text variant="title" style={styles.count}>
-              {count(shown.length, "record")}
-            </Text>
-            <Pressable role="button" aria-label={`Sort and filter: ${order}`} onPress={() => setChoosing(true)} hitSlop={10} style={styles.sort}>
-              <Text variant="small" tone="muted">
-                {order}
-              </Text>
-              <Icon name="down" size={15} color={color.textMuted} />
-            </Pressable>
-          </View>
-          <View style={styles.layouts}>
-            {(["wall", "list"] as const).map((name) => (
-              <IconButton
-                key={name}
-                icon={name}
-                label={layouts[name]}
-                pressed={layout === name}
-                color={layout === name ? color.onPaper : color.textMuted}
-                style={layout === name && styles.layoutOn}
-                onPress={() => setLayout(name)}
-              />
-            ))}
-          </View>
+      <TabTitle title={count(shown.length, "record")} order={order} onOrder={() => setChoosing(true)} error={error}>
+        <View style={styles.layouts}>
+          {(["wall", "list"] as const).map((name) => (
+            <IconButton
+              key={name}
+              icon={name}
+              label={layouts[name]}
+              pressed={layout === name}
+              color={layout === name ? color.onPaper : color.textMuted}
+              style={layout === name && styles.layoutOn}
+              onPress={() => setLayout(name)}
+            />
+          ))}
         </View>
-        {/* The records stay on screen when loading them again fails. */}
-        {error && (
-          <Text variant="small" tone="danger" role="alert">
-            {error.message}
-          </Text>
-        )}
-      </View>
+      </TabTitle>
       {layout === "wall" ? <Wall records={shown} refresh={refresh} /> : <List records={shown} sort={sort} refresh={refresh} />}
       {choosing && <FilterSheet records={records} sort={sort} filters={filters} onSort={setSort} onFilters={setFilters} onClose={() => setChoosing(false)} />}
     </SafeAreaView>
-  );
-}
-
-function TopBar({ onSearch }: { onSearch?: () => void }) {
-  const router = useRouter();
-  return (
-    <View style={styles.topBar}>
-      <Image source={wordmark} style={styles.wordmark} contentFit="contain" alt="VinylKrate" />
-      <View style={styles.topButtons}>
-        {onSearch && <IconButton icon="search" label="Search" onPress={onSearch} />}
-        <IconButton icon="settings" label="Settings" onPress={() => router.push("/settings")} />
-      </View>
-    </View>
   );
 }
 
@@ -212,9 +175,6 @@ function EmptyCollection() {
   const tabBar = useTabBarSpace();
   return (
     <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
-      <View style={styles.header}>
-        <TopBar />
-      </View>
       <View style={styles.empty}>
         <Image source={symbol} style={styles.symbol} contentFit="contain" alt="" />
         <Text variant="title" style={styles.centered}>
@@ -239,14 +199,6 @@ function EmptyCollection() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: space.m, gap: space.m },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 },
-  topButtons: { flexDirection: "row", marginRight: -10 },
-  wordmark: { width: 162, height: 15 },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { flex: 1 },
-  count: { fontSize: 30, lineHeight: 34 },
-  sort: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 30, alignSelf: "flex-start" },
   layouts: { flexDirection: "row", borderRadius: 22, backgroundColor: color.card },
   layoutOn: { backgroundColor: color.paper },
   footer: { padding: 16, paddingTop: space.m, gap: 10 },

@@ -1,5 +1,5 @@
 import type { ArtistPhoto as Photo } from "@vinylkrate/shared";
-import { Button, IconButton, space, Text } from "@vinylkrate/ui";
+import { Button, space, Text } from "@vinylkrate/ui";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -11,6 +11,7 @@ import { count } from "../format.ts";
 import { useArtistPhotos, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
+import { TabTitle } from "../TabHeader.tsx";
 import { usePullRefresh } from "../usePullRefresh.tsx";
 
 const GAP = 2;
@@ -31,27 +32,8 @@ export function ArtistsScreen() {
 
   return (
     <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text variant="title" style={styles.title}>
-            {artists.length > 0 ? count(artists.length, "artist") : "Artists"}
-          </Text>
-          {artists.length > 0 && (
-            <IconButton
-              icon="search"
-              label="Search"
-              onPress={() => router.push({ pathname: "/search", params: { from: "collection" } })}
-              style={styles.search}
-            />
-          )}
-        </View>
-        {/* The artists stay on screen when loading them again fails, and without photos there are covers. */}
-        {records && problem && (
-          <Text variant="small" tone="danger" role="alert">
-            {problem.message}
-          </Text>
-        )}
-      </View>
+      {/* The artists stay on screen when loading them again fails, and without photos there are covers. */}
+      <TabTitle title={artists.length > 0 ? count(artists.length, "artist") : "Artists"} order="Most records first" error={records && problem} />
       {!records && <Waiting error={error} onRetry={refetch} />}
       {records && artists.length === 0 && (
         <View style={[styles.empty, { paddingBottom: tabBar }]}>
@@ -122,10 +104,6 @@ function Tile({ artist, photo, large, width }: { artist: Artist; photo: Photo | 
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: space.m },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 },
-  title: { fontSize: 30, lineHeight: 34 },
-  search: { marginRight: -10 },
   row: { flexDirection: "row", gap: GAP, marginBottom: GAP },
   caption: { position: "absolute", left: 12, right: 12, bottom: 11 },
   name: { fontSize: 20, lineHeight: 22, letterSpacing: -0.3 },

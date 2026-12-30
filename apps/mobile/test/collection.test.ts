@@ -1,7 +1,7 @@
-import { type Album, type CollectionRecord, emptyCopy, sameAlbum } from "@vinylkrate/shared";
+import { type Album, type CollectionRecord, emptyCopy, recordPageSchema, sameAlbum } from "@vinylkrate/shared";
 import { testRecord } from "@vinylkrate/shared/testing";
 import { describe, expect, it } from "vitest";
-import { byAlbum, choices, decadeName, filterRecords, letterOf, noFilters, sortRecords, withCopy } from "../src/collection.ts";
+import { asPage, byAlbum, choices, decadeName, filterRecords, letterOf, noFilters, sortRecords, withCopy } from "../src/collection.ts";
 import { bySide, formatPrice, listed, parsePrice, playingTime } from "../src/format.ts";
 import { verdictOn } from "../src/ownership.ts";
 
@@ -176,4 +176,9 @@ describe("the verdict", () => {
   it("lists things the way people do", () => {
     expect([[], ["1974"], ["1974", "2014"], ["1", "2", "3"]].map(listed)).toEqual(["", "1974", "1974 and 2014", "1, 2 and 3"]);
   });
+});
+
+it("shows a record's page from the list while the server sends the rest", () => {
+  const one = record(1);
+  expect(recordPageSchema.parse(asPage(one))).toEqual({ ...one, tracks: [], details: [], sourceUrl: null });
 });

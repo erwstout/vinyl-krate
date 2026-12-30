@@ -1,5 +1,5 @@
 import type { Want } from "@vinylkrate/shared";
-import { Button, Chip, color, Icon, IconButton, space, Text } from "@vinylkrate/ui";
+import { Button, Chip, color, IconButton, space, Text } from "@vinylkrate/ui";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, View } from "react-native";
@@ -11,6 +11,7 @@ import { useWants } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { Group, Sheet } from "../Sheet.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
+import { TabTitle } from "../TabHeader.tsx";
 import { usePullRefresh } from "../usePullRefresh.tsx";
 import { lookingFor, shelve, toAlbum, type WantSort, wantSorts } from "../wantlist.ts";
 
@@ -28,28 +29,14 @@ export function WantlistScreen() {
 
   return (
     <SafeAreaView edges={TAB_EDGES} style={styles.screen}>
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text variant="title" style={styles.title}>
-            {wants?.length ? `${wants.length} to find` : "Wantlist"}
-          </Text>
-          <IconButton icon="plus" label="Add to wantlist" onPress={add} style={styles.add} />
-        </View>
-        {wants && wants.length > 1 && (
-          <Pressable role="button" aria-label={`Sorted by: ${wantSorts[sort]}`} onPress={() => setChoosing(true)} hitSlop={6} style={styles.sort}>
-            <Text variant="small" tone="muted">
-              {wantSorts[sort]}
-            </Text>
-            <Icon name="down" size={15} color={color.textMuted} />
-          </Pressable>
-        )}
-        {/* The list stays on screen when loading it again fails. */}
-        {wants && error && (
-          <Text variant="small" tone="danger" role="alert">
-            {error.message}
-          </Text>
-        )}
-      </View>
+      <TabTitle
+        title={wants?.length ? `${wants.length} to find` : "Wantlist"}
+        order={wantSorts[sort]}
+        onOrder={wants && wants.length > 1 ? () => setChoosing(true) : undefined}
+        error={wants && error}
+      >
+        <IconButton icon="plus" label="Add to wantlist" onPress={add} style={styles.add} />
+      </TabTitle>
       {!wants && <Waiting error={error} onRetry={refetch} />}
       {wants?.length === 0 && (
         <View style={[styles.empty, { paddingBottom: tabBar }]}>
@@ -151,11 +138,7 @@ function Row({ want }: { want: Want }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: space.s },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 },
-  title: { fontSize: 30, lineHeight: 34 },
   add: { marginRight: -10 },
-  sort: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 36, alignSelf: "flex-start" },
   list: { paddingHorizontal: 16 },
   genre: { fontSize: 22, lineHeight: 27, paddingTop: 14, paddingBottom: space.m },
   row: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 10 },

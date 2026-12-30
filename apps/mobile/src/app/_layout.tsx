@@ -57,7 +57,8 @@ function Screens() {
   if (!ready) return null;
   return (
     <CheckingProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.background }, animation: "fade" }}>
+      {/* Slides, so going back moves the way the thumb did. The default on Android fades as well. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.background }, animation: "ios_from_right" }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="auth" />
         <Stack.Protected guard={home !== null}>

@@ -210,6 +210,24 @@ describe("requests through ingress", () => {
     const second = await home.image("/api/connection/cover", first);
     expect((await load(second)).status).toBe(200);
     expect(second.cacheKey).toBe(first.cacheKey);
+    expect(home.imageNow("/api/connection/cover")).toEqual(second);
+  });
+
+  it("finds images on the phone before there is a session, without asking Home Assistant", async () => {
+    const login = await logIn();
+    const before = new HomeAssistant(platform, login);
+    expect(before.imageNow("/api/connection/cover")).toBeNull();
+    const stored = await before.image("/api/connection/cover");
+
+    const next = new HomeAssistant(platform, login, () => {}, before.path);
+    const early = next.imageNow("/api/connection/cover")!;
+    expect(early).toMatchObject({ cacheKey: stored.cacheKey, headers: {}, ingress: null });
+    expect(early.uri.startsWith(login.address)).toBe(false);
+    // Each picture needs its own: the phone tells them apart by it.
+    expect(next.imageNow("/api/covers/a.jpg")!.uri).not.toBe(early.uri);
+    // One that isn't on the phone asks again, with a session.
+    const real = await next.image("/api/connection/cover", early);
+    expect((await fetch(real.uri, { headers: real.headers })).status).toBe(200);
   });
 });
 

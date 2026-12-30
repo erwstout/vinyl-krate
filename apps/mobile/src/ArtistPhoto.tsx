@@ -3,7 +3,7 @@ import { color } from "@vinylkrate/ui";
 import { Image } from "expo-image";
 import { StyleSheet, View } from "react-native";
 import { Defs, LinearGradient, Rect, Stop, Svg } from "react-native-svg";
-import { Cover } from "./Cover.tsx";
+import { Cover, FADE_IN } from "./Cover.tsx";
 import { useFailedPictures } from "./failedPictures.ts";
 import { ServerImage } from "./ServerImage.tsx";
 import { useConnection } from "./Session.tsx";
@@ -32,17 +32,34 @@ export function ArtistPhoto({ name, photo, discogs = null, records, width, heigh
   const stored = photo && (large ? photo.photo : photo.thumb);
   const box = { width, height, backgroundColor: color.surface };
   if (stored && !hasFailed(stored)) {
-    return <ServerImage home={home} path={stored} alt={name} style={box} contentPosition={FACE} onError={() => fail(stored)} />;
-  }
-  if (discogs && !hasFailed(discogs)) {
-    // Not on the phone's disk: Discogs' pictures may not be kept.
-    return <Image source={discogs} alt={name} style={box} contentPosition={FACE} cachePolicy="memory" onError={() => fail(discogs)} />;
+    return <ServerImage home={home} path={stored} preview={photo.thumb} alt={name} style={box} contentPosition={FACE} onError={() => fail(stored)} />;
   }
   const record = records.find(({ thumb }) => thumb) ?? records[0];
-  if (!record) return <View style={box} />;
   return (
     <View style={[box, styles.cover]}>
-      <Cover source={large ? record.cover : record.thumb} title={record.title} artist={record.artist} size={Math.max(width, height)} plain />
+      {record && (
+        <Cover
+          source={large ? record.cover : record.thumb}
+          preview={record.thumb}
+          title={record.title}
+          artist={record.artist}
+          size={Math.max(width, height)}
+          plain
+        />
+      )}
+      {/* Its address takes a call to Discogs, so it comes later and fades in over the cover. */}
+      {discogs && !hasFailed(discogs) && (
+        <Image
+          source={discogs}
+          alt={name}
+          style={StyleSheet.absoluteFill}
+          contentPosition={FACE}
+          // Not on the phone's disk: Discogs' pictures may not be kept.
+          cachePolicy="memory"
+          transition={FADE_IN}
+          onError={() => fail(discogs)}
+        />
+      )}
     </View>
   );
 }

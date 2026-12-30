@@ -3,6 +3,8 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { type Api, createApi } from "./api.ts";
 import { HomeAssistant } from "./homeAssistant/HomeAssistant.ts";
 import { finishLogin, forgetLogin, type Login, revokeLogin, savedLogin } from "./homeAssistant/login.ts";
+import { type Kept, keepLists, readKept, showKept } from "./kept.ts";
+import { keptFile } from "./keptFile.ts";
 import { phone } from "./phone.ts";
 
 interface Session {
@@ -26,34 +28,57 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [refusedAt, setRefusedAt] = useState<string | null>(null);
   const queries = useQueryClient();
 
+  /** Ends keeping the lists of the current connection. */
+  const stopKeeping = useRef(() => {});
+
   const change = useCallback((next: HomeAssistant | null) => {
     current.current = next;
     setHome(next);
   }, []);
 
+  /** Nothing of the last login stays, on screen or on the phone. */
+  const forgetLists = useCallback(() => {
+    stopKeeping.current();
+    queries.clear();
+    try {
+      keptFile.remove();
+    } catch {
+      // Another login replaces it, and never shows what isn't from its own Home Assistant.
+    }
+  }, [queries]);
+
   const connect = useCallback(
-    (login: Login) => {
-      const connection = new HomeAssistant(phone, login, () => {
-        if (current.current !== connection) return;
-        // Kept if it can't be removed: the next start finds out again.
-        forgetLogin(phone).catch(() => {});
-        setRefusedAt(login.address);
-        change(null);
-        queries.clear();
-      });
+    (login: Login, kept: Kept | null = null) => {
+      const connection = new HomeAssistant(
+        phone,
+        login,
+        () => {
+          if (current.current !== connection) return;
+          // Kept if it can't be removed: the next start finds out again.
+          forgetLogin(phone).catch(() => {});
+          setRefusedAt(login.address);
+          change(null);
+          forgetLists();
+        },
+        kept?.path,
+      );
+      if (kept) showKept(queries, kept);
+      stopKeeping.current();
+      stopKeeping.current = keepLists(queries, keptFile, () => ({ address: login.address, path: connection.path }));
       change(connection);
     },
-    [queries, change],
+    [queries, change, forgetLists],
   );
 
   useEffect(() => {
     savedLogin(phone)
       // It can't be read any more, e.g. after the phone's keys changed.
       .catch(() => null)
-      .then((login) => {
+      .then(async (login) => {
+        const kept = login && (await readKept(keptFile, login.address));
         // Someone can have logged in meanwhile.
         if (current.current !== undefined) return;
-        if (login) connect(login);
+        if (login) connect(login, kept);
         else change(null);
       });
   }, [connect, change]);
@@ -65,18 +90,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refusedAt,
       finishLogin: async (answer) => {
         const login = await finishLogin(phone, answer);
-        queries.clear();
+        forgetLists();
         setRefusedAt(null);
         connect(login);
       },
       logOut: async () => {
         await forgetLogin(phone);
         change(null);
-        queries.clear();
+        forgetLists();
         return home ? revokeLogin(phone, home.login) : true;
       },
     }),
-    [home, refusedAt, connect, change, queries],
+    [home, refusedAt, connect, change, forgetLists],
   );
   return <SessionContext value={session}>{children}</SessionContext>;
 }
