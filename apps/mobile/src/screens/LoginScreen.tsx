@@ -18,6 +18,8 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
 
   const logIn = async () => {
+    // The keyboard's button doesn't know. A second start would end the first.
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {

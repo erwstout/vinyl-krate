@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { inReleaseOrder } from "../artists.ts";
 import { circleIn, Cover } from "../Cover.tsx";
 import { bySide, count, formatDate, formatPrice, known, playingTime, withOriginal } from "../format.ts";
-import { useOpenArtist } from "../openArtist.ts";
+import { useOpenArtist, useOpenRecord } from "../open.ts";
 import { openLink } from "../openLink.ts";
 import { useDiscogsCover, useRecord, useRecords } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
@@ -14,10 +14,10 @@ import { Section, Waiting } from "../Screen.tsx";
 export function RecordScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { data: record, error, refetch } = useRecord(id);
-  return record ? <RecordDetails record={record} /> : <Waiting error={error} onRetry={refetch} />;
+  return record ? <RecordDetails record={record} error={error} /> : <Waiting error={error} onRetry={refetch} />;
 }
 
-function RecordDetails({ record }: { record: RecordPage }) {
+function RecordDetails({ record, error }: { record: RecordPage; error: Error | null }) {
   const router = useRouter();
   const openArtist = useOpenArtist();
   const { width } = useWindowDimensions();
@@ -31,6 +31,12 @@ function RecordDetails({ record }: { record: RecordPage }) {
     <SafeAreaView edges={["top", "left", "right"]} style={[styles.screen, { backgroundColor: record.color ?? color.card }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} style={styles.back} />
+        {/* The record stays on screen when loading it again fails. */}
+        {error && (
+          <Text variant="small" role="alert">
+            {error.message}
+          </Text>
+        )}
         <View style={{ height: size }}>
           <Disc size={size * 0.94} left={size * 0.36} />
           <Cover source={record.cover ?? discogsCover.data?.url ?? null} title={title} artist={artist} size={size} />
@@ -174,7 +180,7 @@ function Pressing({ record }: { record: RecordPage }) {
 }
 
 function MoreByArtist({ record }: { record: RecordPage }) {
-  const router = useRouter();
+  const openRecord = useOpenRecord();
   const { width } = useWindowDimensions();
   const { data: records = [] } = useRecords();
   const size = (width - 40 - 10) / 2;
@@ -186,7 +192,7 @@ function MoreByArtist({ record }: { record: RecordPage }) {
     <Section title="More of theirs you own">
       <View style={styles.more}>
         {more.map(({ id, title, artist: by, year, originalYear, thumb }) => (
-          <Pressable key={id} role="link" onPress={() => router.push({ pathname: "/record/[id]", params: { id: String(id) } })} style={{ width: size }}>
+          <Pressable key={id} role="link" onPress={() => openRecord(id)} style={{ width: size }}>
             <Cover source={thumb} title={title} artist={by} size={size} style={styles.moreCover} />
             <Text variant="label">{title}</Text>
             <Text style={styles.soft}>{withOriginal(known(year), { year, originalYear })}</Text>

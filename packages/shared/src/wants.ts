@@ -2,13 +2,16 @@ import { MAX_PAID_CENTS, recordSchema, typedText } from "./records.ts";
 import { foundPressingSchema, lookupSources } from "./sources.ts";
 import { z } from "./zod.ts";
 
+/** Characters. */
+export const MAX_WANT_NOTES = 500;
+
 /** What someone can say about a record they are looking for. */
 export const wantFieldsSchema = z.object({
   /** Any pressing of the album will do, not only the one it was found as. */
   anyPressing: z.boolean(),
   /** The most to pay, in hundredths. */
   maxCents: z.number().int().min(0).max(MAX_PAID_CENTS).nullable(),
-  notes: typedText(500),
+  notes: typedText(MAX_WANT_NOTES),
 });
 export type WantFields = z.infer<typeof wantFieldsSchema>;
 

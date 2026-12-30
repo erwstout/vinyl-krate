@@ -30,7 +30,8 @@ const BACKUP_HOUR = 3;
  * Copies use SQLite's online backup API from a separate read-only connection,
  * a few hundred pages per step, so the server keeps answering while a backup
  * runs and a write in progress is never blocked. Each file is a complete
- * database that can simply replace vinylkrate.db.
+ * database that can replace vinylkrate.db while the server is stopped, together
+ * with its -wal and -shm files: a -wal left by a crash would be replayed over it.
  */
 export class Backups {
   private timer: NodeJS.Timeout | null = null;

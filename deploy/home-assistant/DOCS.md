@@ -23,7 +23,14 @@ In the app: Settings → **Import from Discogs**. It uses the token from step 4,
 
 ## Backups
 
-Home Assistant's backups include your whole collection, with the covers, the artist photos and your Discogs token. VinylKrate stops for a moment while one is made. It also keeps its own nightly copies of the database for a week.
+Home Assistant's backups include your whole collection, with the covers, the artist photos and your Discogs token. VinylKrate stops for a moment while one is made. It also keeps its own nightly copies of the database for a week, and those from before the last three database upgrades.
+
+To go back, restore VinylKrate from a Home Assistant backup. The nightly copies are for when there is none, and need a way into the app's data folder:
+
+1. Stop VinylKrate.
+2. Delete `vinylkrate.db`, `vinylkrate.db-wal` and `vinylkrate.db-shm`, as far as they are there. With an old `-wal` file left behind, the copy would be changed back.
+3. Copy the file you want from `backups` to `vinylkrate.db`.
+4. Start VinylKrate. Covers and artist photos that are missing are downloaded again.
 
 Uninstalling VinylKrate can delete its data. Make a backup first.
 

@@ -1,4 +1,4 @@
-import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Query, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type AddImport,
   type AddRecord,
@@ -9,6 +9,7 @@ import {
   albumPressingsSchema,
   type CollectionRecord,
   type CopyFields,
+  copyFieldsSchema,
   type FoundPressing,
   discogsImportSchema,
   discogsStatusSchema,
@@ -18,24 +19,37 @@ import {
   lookupResultSchema,
   type NewCopy,
   type Pressing,
+  type RecordPage,
   recordPageSchema,
   recordsSchema,
+  type Want,
+  wantFieldsSchema,
   wantsSchema,
   z,
 } from "@vinylkrate/shared";
+import { afterChange } from "./afterChange.ts";
 import { type Api, done, read } from "./api.ts";
+import { withCopy } from "./collection.ts";
 import { MINUTE, SECOND } from "./time.ts";
 import { useConnection } from "./Session.tsx";
 
 /** While the server looks for a cover, asks again after `wait`. */
 const whileCoverPending = (records: CollectionRecord[] | undefined, wait: number) => (records?.some(({ coverPending }) => coverPending) ? wait : false);
 
+/** How long the large lists count as fresh. Without it every screen that opens loads them again, over whatever signal a store has. Changes made here always do. */
+const LIST_FRESH = MINUTE;
+
+export const recordsOptions = (api: Api) => ({
+  queryKey: ["records"],
+  queryFn: () => read(api.records.$get(), recordsSchema),
+  staleTime: LIST_FRESH,
+});
+
 /** The whole collection. */
 export function useRecords() {
   const { api } = useConnection();
   return useQuery({
-    queryKey: ["records"],
-    queryFn: () => read(api.records.$get(), recordsSchema),
+    ...recordsOptions(api),
     refetchInterval: ({ state: { data } }) => whileCoverPending(data, 15 * SECOND),
   });
 }
@@ -46,6 +60,7 @@ export function useWants() {
   return useQuery({
     queryKey: ["wants"],
     queryFn: () => read(api.wants.$get(), wantsSchema),
+    staleTime: LIST_FRESH,
     refetchInterval: ({ state: { data } }) => (data?.some(({ coverPending }) => coverPending) ? 15 * SECOND : false),
   });
 }
@@ -80,6 +95,7 @@ export function useArtistPhotos() {
     queryKey: ["artist-photos"],
     queryFn: () => read(api.artists.photos.$get(), artistPhotosSchema),
     select: photosByArtist,
+    staleTime: LIST_FRESH,
     refetchInterval: ({ state: { data } }) => (data?.searching ? MINUTE : false),
   });
 }
@@ -124,15 +140,16 @@ export function useAlbumPressings({ source, albumId, artist }: Album, enabled: b
   });
 }
 
-/** A change to the collection or the wantlist. What is added to the one can leave the other. It is done once it is saved: loading everything again goes on behind it. */
-function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>) {
+/**
+ * A change to the collection or the wantlist. It is done once it is saved: loading everything again goes on behind it.
+ * `show` puts the change in what is loaded already: a form that opens before the rest is in would else start from the old values, and save those again.
+ */
+function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Result>, show?: (queries: QueryClient, input: Input) => void) {
   const { api } = useConnection();
   const queries = useQueryClient();
   return useMutation({
     mutationFn: (input: Input) => change(api, input),
-    onSuccess: () => {
-      for (const key of ["records", "wants", "artist-photos"]) void queries.invalidateQueries({ queryKey: [key] });
-    },
+    onSuccess: (_result, input) => afterChange(queries, show && (() => show(queries, input))),
   });
 }
 
@@ -144,14 +161,28 @@ export const useAddCopy = () =>
   );
 
 export const useUpdateCopy = () =>
-  useChange((api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })));
+  useChange(
+    (api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })),
+    (queries, { id, fields }) => {
+      const saved = copyFieldsSchema.parse(fields);
+      queries.setQueryData<CollectionRecord[]>(["records"], (records) => records?.map((record) => withCopy(record, id, saved)));
+      const pages = { queryKey: ["records"], predicate: ({ queryKey }: Query) => queryKey.length > 1 };
+      queries.setQueriesData<RecordPage>(pages, (record) => record && withCopy(record, id, saved));
+    },
+  );
 
 export const useDeleteCopy = () => useChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
 
 export const useAddWant = () => useChange((api, json: FoundPressing) => done(api.wants.$post({ json })));
 
 export const useUpdateWant = () =>
-  useChange((api, { id, fields }: { id: number; fields: ChangeWant }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })));
+  useChange(
+    (api, { id, fields }: { id: number; fields: ChangeWant }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })),
+    (queries, { id, fields }) => {
+      const saved = wantFieldsSchema.parse(fields);
+      queries.setQueryData<Want[]>(["wants"], (wants) => wants?.map((want) => (want.id === id ? { ...want, ...saved } : want)));
+    },
+  );
 
 export const useDeleteWant = () => useChange((api, id: number) => done(api.wants[":id"].$delete({ param: { id: String(id) } })));
 

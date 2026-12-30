@@ -109,6 +109,17 @@ describe("searching", () => {
     expect(await lookups.searchText("glasshouse")).toMatchObject({ source: "musicbrainz", problem, albums: [{ title: "Glasshouse" }] });
   });
 
+  it("keeps what the search by number found when the other one fails", async () => {
+    const { lookups } = await lookupsWith({ "catno=": { results: [discogsHit] }, "/database/search": new Response("", { status: 500 }) });
+    expect(await lookups.searchText("FTH-1021")).toMatchObject({
+      source: "discogs",
+      albums: [{ albumId: "70" }],
+      problem: "Discogs answered with an error (500)",
+    });
+    const nothing = await lookupsWith({ "catno=": { results: [] }, "/database/search": new Response("", { status: 500 }) });
+    expect(await nothing.lookups.searchText("FTH-1021")).toMatchObject({ albums: [], problem: "Discogs answered with an error (500)" });
+  });
+
   it("says so when both are down, or when only half of the search worked", async () => {
     const down = { "musicbrainz.org": new Error("no route") };
     await expect((await lookupsWith(down, false)).lookups.searchText("x y")).rejects.toMatchObject({ status: 502, message: "MusicBrainz didn't answer" });
@@ -128,6 +139,15 @@ describe("a source that is slow or odd", () => {
     const asked = calls.map(({ url }) => /one|two|three|four/.exec(url.href)?.[0]);
     // Whoever waits goes before the search for covers.
     expect(asked).toEqual(["one", "three", "two"]);
+  });
+
+  it("isn't held up when the clock is set back", async () => {
+    const { fetch } = fakeFetch({ "/release": { releases: [musicBrainzRelease] } });
+    const mb = new MusicBrainz({ fetch, minIntervalMs: 1 });
+    await mb.searchText("one");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - 3_600_000);
+    expect(await mb.searchText("two", AbortSignal.timeout(1000))).toHaveLength(1);
+    clock.mockRestore();
   });
 
   it("doesn't take an answer it can't read for an empty one", async () => {

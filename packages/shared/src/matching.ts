@@ -2,8 +2,22 @@ import { sameBarcode } from "./barcodes.ts";
 import type { Album } from "./lookups.ts";
 import type { CollectionRecord } from "./records.ts";
 
+/** What plainText made before. Sorting and searching thousands of records ask for the same names over and over, which takes a phone seconds. */
+const plainTexts = new Map<string, string>();
+/** Far more than a large collection has names, so only something endless ever reaches it. */
+const MAX_PLAIN_TEXTS = 50_000;
+
 /** Text for comparing: no case, accents or punctuation. "Sigur Rós" and "sigur ros" are the same. */
 export function plainText(text: string): string {
+  const known = plainTexts.get(text);
+  if (known !== undefined) return known;
+  if (plainTexts.size >= MAX_PLAIN_TEXTS) plainTexts.clear();
+  const plain = toPlainText(text);
+  plainTexts.set(text, plain);
+  return plain;
+}
+
+function toPlainText(text: string): string {
   const plain = text
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")

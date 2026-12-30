@@ -4,6 +4,7 @@ import { type ApiErrorBody, type Connection, echoSchema, type Health } from "@vi
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { pinoLogger } from "hono-pino";
 import { type Env, identifyCaller } from "./caller.ts";
@@ -26,6 +27,8 @@ export interface AppOptions {
   importer: DiscogsImporter;
   /** Called when a record was added or wanted, to look for its cover and its artist's photo. */
   onRecordAdded?: () => void;
+  /** Called when there is a new Discogs token, for the work that waits for one. */
+  onTokenSaved?: () => void;
   /** The page Home Assistant shows and the test cover. */
   assetsDir: string;
   /** Running as a Home Assistant app, which says who is calling. */
@@ -89,7 +92,7 @@ export function createApp(options: AppOptions) {
   app.onError((err, c) => {
     if (err instanceof AppError) return c.json(err.body(), err.status);
     // Hono's own, such as a body that isn't JSON.
-    if ("getResponse" in err) return c.json({ error: err.message } satisfies ApiErrorBody, err.getResponse().status as 400);
+    if (err instanceof HTTPException) return c.json({ error: err.message } satisfies ApiErrorBody, err.status);
     log.error({ err }, `${c.req.method} ${c.req.path} failed`);
     return c.json({ error: "Something went wrong on the server" } satisfies ApiErrorBody, 500);
   });

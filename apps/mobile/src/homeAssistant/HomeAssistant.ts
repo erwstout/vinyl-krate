@@ -1,7 +1,7 @@
 import { type Ingress, openIngress } from "./ingress.ts";
 import { type Login, refreshTokens, type Tokens } from "./login.ts";
 import { ConnectionError, type Platform, send } from "./platform.ts";
-import { withSocket } from "./socket.ts";
+import { TokenRefused, withSocket } from "./socket.ts";
 
 /** Sends requests to VinylKrate's server through Home Assistant, as the person who logged in. */
 export class HomeAssistant {
@@ -65,9 +65,30 @@ export class HomeAssistant {
   }
 
   private async openNew(): Promise<Ingress> {
-    if (!this.tokens || this.tokens.expiresAt <= Date.now()) this.tokens = await refreshTokens(this.platform, this.login);
-    this.ingress = await withSocket(this.platform, this.login.address, this.tokens.accessToken, openIngress);
+    const kept = this.tokens && this.tokens.expiresAt > Date.now() ? this.tokens : null;
+    try {
+      this.ingress = await this.openWith(kept ?? (await this.newTokens()));
+    } catch (err) {
+      // An older token can have ended early, such as when a clock was set. A new one that is refused won't get better: Home Assistant counts those.
+      if (!kept || !(err instanceof TokenRefused)) throw err;
+      this.ingress = await this.openWith(await this.newTokens());
+    }
     return this.ingress;
+  }
+
+  private async newTokens(): Promise<Tokens> {
+    this.tokens = await refreshTokens(this.platform, this.login);
+    return this.tokens;
+  }
+
+  private async openWith({ accessToken }: Tokens): Promise<Ingress> {
+    try {
+      return await withSocket(this.platform, this.login.address, accessToken, openIngress);
+    } catch (err) {
+      // Never tried again: each refusal counts.
+      if (err instanceof TokenRefused) this.tokens = null;
+      throw err;
+    }
   }
 
   private sendThrough(ingress: Ingress, path: string, init: RequestInit): Promise<Response> {

@@ -78,6 +78,10 @@ const app = createApp({
   photos,
   importer,
   onRecordAdded: findTheRest,
+  onTokenSaved: () => {
+    void detailsFinder.run();
+    void years.run();
+  },
   assetsDir: config.assetsDir,
   homeAssistant: config.homeAssistant,
 });

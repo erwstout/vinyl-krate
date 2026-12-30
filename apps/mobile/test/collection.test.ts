@@ -1,6 +1,7 @@
-import { type Album, type CollectionRecord, emptyCopy } from "@vinylkrate/shared";
+import { type Album, type CollectionRecord, emptyCopy, sameAlbum } from "@vinylkrate/shared";
+import { testRecord } from "@vinylkrate/shared/testing";
 import { describe, expect, it } from "vitest";
-import { byAlbum, choices, decadeName, filterRecords, letterOf, noFilters, sortRecords } from "../src/collection.ts";
+import { byAlbum, choices, decadeName, filterRecords, letterOf, noFilters, sortRecords, withCopy } from "../src/collection.ts";
 import { bySide, formatPrice, listed, parsePrice, playingTime } from "../src/format.ts";
 import { verdictOn } from "../src/ownership.ts";
 
@@ -11,29 +12,7 @@ const copy = (fields: Partial<CollectionRecord["copies"][number]> = {}) => ({
   addedAt: `2026-01-01T00:00:${String(copies).padStart(2, "0")}Z`,
   ...fields,
 });
-const record = (id: number, fields: Partial<CollectionRecord> = {}): CollectionRecord => ({
-  id,
-  source: "discogs",
-  sourceId: String(id),
-  albumId: null,
-  title: `Title ${id}`,
-  artist: `Artist ${id}`,
-  label: null,
-  catalogNumber: null,
-  year: null,
-  country: null,
-  format: null,
-  genres: [],
-  barcodes: [],
-  cover: null,
-  thumb: null,
-  color: null,
-  coverPending: false,
-  originalYear: null,
-  detailsPending: false,
-  copies: [copy()],
-  ...fields,
-});
+const record = (id: number, fields: Partial<CollectionRecord> = {}): CollectionRecord => testRecord(id, { copies: [copy()], ...fields });
 const ids = (records: CollectionRecord[]) => records.map((r) => r.id);
 
 describe("sorting and filtering", () => {
@@ -70,6 +49,45 @@ describe("sorting and filtering", () => {
     const green = record(2, { ...same, albumId: "200" });
     expect(byAlbum([record(3, { ...same, source: "manual" }), blue, green]).map(ids)).toEqual([[3, 1], [2]]);
   });
+});
+
+describe("a large collection", () => {
+  // Few names, so there are many alike: with and without an ID, and from two sources.
+  const many = Array.from({ length: 4000 }, (_, i) => {
+    const source = (["discogs", "musicbrainz", "manual"] as const)[i % 3]!;
+    return record(i, {
+      source,
+      albumId: source === "manual" || i % 5 === 0 ? null : String(i % 700),
+      title: `Title ${i % 900}`,
+      artist: `The Artist ${i % 40}`,
+    });
+  });
+
+  it("is put in albums like comparing each with all", () => {
+    const some = many.slice(0, 1500);
+    const albums: CollectionRecord[][] = [];
+    for (const one of some) {
+      const album = albums.find((others) => others.every((other) => sameAlbum(other, one)));
+      if (album) album.push(one);
+      else albums.push([one]);
+    }
+    expect(byAlbum(some).map(ids)).toEqual(albums.map(ids));
+  });
+
+  it("doesn't keep the phone busy", () => {
+    const started = performance.now();
+    byAlbum(many);
+    sortRecords(many, "artist");
+    // Took ten times this when every record was compared with every other. A phone is slower still.
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+it("shows a changed copy before the server is asked again", () => {
+  const before = record(1, { copies: [copy({ id: "a", notes: "Old" }), copy({ id: "b" })] });
+  const after = withCopy(before, "a", { ...emptyCopy, recordCondition: "NM" });
+  expect(after.copies).toEqual([{ ...before.copies[0], notes: null, recordCondition: "NM" }, before.copies[1]]);
+  expect(before.copies[0]?.notes).toBe("Old");
 });
 
 describe("prices", () => {

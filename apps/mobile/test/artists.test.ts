@@ -1,33 +1,13 @@
 import type { CollectionRecord, Copy, Want } from "@vinylkrate/shared";
 import { emptyCopy } from "@vinylkrate/shared";
+import { testRecord } from "@vinylkrate/shared/testing";
 import { withOriginal } from "../src/format.ts";
 import { describe, expect, it } from "vitest";
 import { copiesText, findArtist, inReleaseOrder, listArtists, nameSize, ownedText, wantsBy } from "../src/artists.ts";
 
 const copy = (fields: Partial<Copy> = {}): Copy => ({ ...emptyCopy, id: "1", addedAt: "2026-01-01T00:00:00Z", ...fields });
-const record = (id: number, artist: string, fields: Partial<CollectionRecord> = {}): CollectionRecord => ({
-  id,
-  source: "discogs",
-  sourceId: String(id),
-  albumId: null,
-  title: `Title ${id}`,
-  artist,
-  label: null,
-  catalogNumber: null,
-  year: null,
-  country: null,
-  format: null,
-  genres: [],
-  barcodes: [],
-  cover: null,
-  thumb: null,
-  color: null,
-  coverPending: false,
-  originalYear: null,
-  detailsPending: false,
-  copies: [copy()],
-  ...fields,
-});
+const record = (id: number, artist: string, fields: Partial<CollectionRecord> = {}): CollectionRecord =>
+  testRecord(id, { artist, copies: [copy()], ...fields });
 
 describe("the artists", () => {
   const artists = listArtists([

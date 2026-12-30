@@ -17,6 +17,7 @@ export function DiscogsScreen() {
   const [problem, setProblem] = useState<string | null>(null);
 
   const save = () => {
+    if (change.isPending) return;
     const parsed = discogsTokenSchema.safeParse({ token });
     if (!parsed.success) return setProblem(parsed.error.issues[0]?.message ?? null);
     change.mutate(parsed.data.token, { onSuccess: () => router.back() });

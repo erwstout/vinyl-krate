@@ -2,7 +2,7 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     // Keeps out functions the phone's JavaScript engine (Hermes) lacks, such as toSorted: calling one crashes the app.
-    // Not all of them: Intl.ListFormat, for one, still passes. The server's code, checked here for its types, needs the ES2024 parts.
+    // Not all of them: Intl.ListFormat, for one, still passes, and biome.json refuses structuredClone. The server's code, checked here for its types, needs the ES2024 parts.
     "lib": ["DOM", "ES2022", "ES2024.Collection", "ES2024.Promise"],
     "strict": true,
     "noUncheckedIndexedAccess": true,

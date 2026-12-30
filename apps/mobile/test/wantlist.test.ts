@@ -1,32 +1,9 @@
 import type { Album, Want } from "@vinylkrate/shared";
+import { testWant } from "@vinylkrate/shared/testing";
 import { describe, expect, it } from "vitest";
 import { lookingFor, shelve, toAlbum, wantStatus } from "../src/wantlist.ts";
 
-const want = (id: number, fields: Partial<Want> = {}): Want => ({
-  id,
-  source: "discogs",
-  sourceId: String(id),
-  albumId: null,
-  title: `Title ${id}`,
-  artist: `Artist ${id}`,
-  label: null,
-  catalogNumber: null,
-  year: null,
-  country: null,
-  format: null,
-  genres: [],
-  barcodes: [],
-  cover: null,
-  thumb: null,
-  color: null,
-  coverPending: false,
-  originalYear: null,
-  anyPressing: true,
-  maxCents: null,
-  notes: null,
-  addedAt: "2026-01-01T00:00:00Z",
-  ...fields,
-});
+const want = testWant;
 
 describe("the wantlist's order", () => {
   const wants = [

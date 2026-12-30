@@ -4,12 +4,15 @@ import type { Conn, Db } from "./db/client.ts";
 import { releases, wants } from "./db/schema.ts";
 import { AppError } from "./errors.ts";
 import type { Lookups } from "./lookups.ts";
-import { lookUpRelease, releaseFacts } from "./records.ts";
-import { deleteUnusedReleases } from "./foundWants.ts";
+import { deleteUnusedReleases, listedColumns, lookUpRelease, releaseFacts } from "./releases.ts";
 
 /** The whole wantlist, newest first. */
 export async function listWants(db: Db): Promise<Want[]> {
-  const rows = await db.select().from(wants).innerJoin(releases, eq(wants.releaseId, releases.id)).orderBy(desc(wants.addedAt), desc(wants.releaseId));
+  const rows = await db
+    .select({ wants, releases: listedColumns })
+    .from(wants)
+    .innerJoin(releases, eq(wants.releaseId, releases.id))
+    .orderBy(desc(wants.addedAt), desc(wants.releaseId));
   return rows.flatMap(({ wants: { releaseId: _releaseId, ...want }, releases: row }) => {
     const { source, sourceId } = row;
     // Only looked-up pressings can be wanted.

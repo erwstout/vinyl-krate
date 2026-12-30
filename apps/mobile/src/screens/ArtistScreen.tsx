@@ -9,6 +9,7 @@ import { copiesText, inReleaseOrder, listArtists, nameSize, ownedText, wantsBy }
 import { Cover } from "../Cover.tsx";
 import { known, withOriginal } from "../format.ts";
 import { openLink } from "../openLink.ts";
+import { useOpenRecord } from "../open.ts";
 import { useArtistPhotos, useDiscogsArtist, useRecords, useWants } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
 import { lookingFor } from "../wantlist.ts";
@@ -81,11 +82,11 @@ export function ArtistScreen() {
 }
 
 function Owned({ record }: { record: CollectionRecord }) {
-  const router = useRouter();
+  const openRecord = useOpenRecord();
   const { id, title, artist, thumb } = record;
   const years = withOriginal(known(record.year), record);
   return (
-    <Pressable role="link" onPress={() => router.push({ pathname: "/record/[id]", params: { id: String(id) } })} style={styles.owned}>
+    <Pressable role="link" onPress={() => openRecord(id)} style={styles.owned}>
       <Cover source={thumb} title={title} artist={artist} size={132} />
       <View style={styles.ownedText}>
         {years !== "" && (

@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
-import { BackgroundJob } from "./background.ts";
+import { BackgroundJob, Failures, GIVE_UP_AFTER } from "./background.ts";
 import { coverColor } from "./coverColor.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
@@ -30,29 +30,36 @@ export interface CoverFinderOptions {
  */
 export class CoverFinder extends BackgroundJob {
   private readonly options: CoverFinderOptions;
+  private readonly failed = new Failures<number>();
 
   constructor(options: CoverFinderOptions) {
     super("Looking for covers", HOUR);
     this.options = options;
   }
 
-  /** Cleans up after deleted records. */
+  /** Cleans up after deleted records, and looks again for covers whose files are gone. */
   protected override async prepare(): Promise<void> {
     const { db, store } = this.options;
     const rows = await db
-      .select({ cover: releases.cover, thumb: releases.thumb })
+      .select({ id: releases.id, cover: releases.cover, thumb: releases.thumb })
       .from(releases)
       .where(or(gt(releases.cover, ""), gt(releases.thumb, "")));
-    await store.keepOnly(rows.flatMap(({ cover, thumb }) => [cover, thumb]));
+    const missing = await store.keepOnly(rows.flatMap(({ cover, thumb }) => [cover, thumb]));
+    const isMissing = (name: string | null) => name !== null && missing.has(name);
+    for (const { id, cover, thumb } of rows) {
+      if (!isMissing(cover) && !isMissing(thumb)) continue;
+      await db.update(releases).set({ cover: null, thumb: null, color: null, coverCheckedAt: null }).where(eq(releases.id, id));
+    }
   }
 
   protected async work(): Promise<void> {
     const { db } = this.options;
     const tried = new Set<number>();
-    while (!this.stopped) {
+    let failures = 0;
+    while (!this.stopped && failures < GIVE_UP_AFTER) {
       // The newest first, asked again each time: a record someone just added goes before the rest of a long import.
       const waiting = await db.select({ id: releases.id }).from(releases).where(isNull(releases.coverCheckedAt)).orderBy(desc(releases.id));
-      const next = waiting.find(({ id }) => !tried.has(id));
+      const next = this.failed.last(waiting, ({ id }) => id).find(({ id }) => !tried.has(id));
       if (!next) return;
       tried.add(next.id);
       const release = await db.select().from(releases).where(eq(releases.id, next.id)).get();
@@ -65,7 +72,11 @@ export class CoverFinder extends BackgroundJob {
           .set({ ...found, coverCheckedAt: new Date().toISOString() })
           // Finding nothing says nothing when an import's details came in meanwhile: they can hold the barcode.
           .where(found ? same : and(same, eq(releases.fetchedAt, release.fetchedAt)));
+        failures = 0;
+        this.failed.delete(release.id);
       } catch (err) {
+        failures++;
+        this.failed.add(release.id);
         log.warn(`No answer yet about the cover for record ${release.id}: ${errorMessage(err)}`);
       }
     }

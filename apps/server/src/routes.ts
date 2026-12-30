@@ -14,6 +14,7 @@ import {
 import { type Context, Hono } from "hono";
 import type { AppOptions } from "./app.ts";
 import type { Env } from "./caller.ts";
+import type { Db } from "./db/client.ts";
 import { lookupDeadline } from "./lookups.ts";
 import type { PictureStore } from "./pictures.ts";
 import { addCopy, addRecord, deleteCopy, getRecord, listRecords, updateCopy } from "./records.ts";
@@ -32,6 +33,12 @@ const albumParams = pathParams(
 /** Ends when the phone stops waiting, or hung up already. */
 const whileWaiting = (c: Context) => AbortSignal.any([c.req.raw.signal, lookupDeadline()]);
 
+/** The pressing's ID at Discogs, or null for a record from elsewhere. */
+async function discogsId(db: Db, id: number): Promise<string | null> {
+  const { source, sourceId } = await getRecord(db, id);
+  return source === "discogs" ? sourceId : null;
+}
+
 /** The records, their copies and their covers. */
 export function collectionRoutes({ database: { db }, lookups, covers, onRecordAdded }: AppOptions) {
   return new Hono<Env>()
@@ -47,8 +54,8 @@ export function collectionRoutes({ database: { db }, lookups, covers, onRecordAd
       return c.body(null, 204);
     })
     .get("/records/:id/discogs-cover", recordId, async (c) => {
-      const { source, sourceId } = await getRecord(db, c.req.valid("param").id);
-      return c.json({ url: source === "discogs" && sourceId ? await lookups.discogsCover(sourceId, whileWaiting(c)) : null });
+      const id = await discogsId(db, c.req.valid("param").id);
+      return c.json({ url: id && (await lookups.discogsCover(id, whileWaiting(c))) });
     })
     .put("/copies/:id", copyId, jsonBody(copyFieldsSchema), async (c) => {
       await updateCopy(db, c.req.valid("param").id, c.req.valid("json"));
@@ -79,8 +86,8 @@ export function artistRoutes({ database: { db }, lookups, photos }: AppOptions) 
       .get("/artists/photos/:name", (c) => storedPicture(c, photos, "photo"))
       // By one of their records, which is how Discogs knows who they are.
       .get("/records/:id/discogs-artist", recordId, async (c) => {
-        const { source, sourceId } = await getRecord(db, c.req.valid("param").id);
-        return c.json({ url: source === "discogs" && sourceId ? await lookups.discogsArtistPhoto(sourceId, whileWaiting(c)) : null });
+        const id = await discogsId(db, c.req.valid("param").id);
+        return c.json({ url: id && (await lookups.discogsArtistPhoto(id, whileWaiting(c))) });
       })
   );
 }
@@ -106,7 +113,7 @@ export function wantRoutes({ database: { db }, lookups, onRecordAdded }: AppOpti
 }
 
 /** Searching the outside sources, and the Discogs token that needs. */
-export function lookupRoutes({ lookups, importer }: AppOptions) {
+export function lookupRoutes({ lookups, importer, onTokenSaved }: AppOptions) {
   return new Hono<Env>()
     .get("/lookups", queryParams(lookupQuerySchema), async (c) => {
       const query = c.req.valid("query");
@@ -122,6 +129,7 @@ export function lookupRoutes({ lookups, importer }: AppOptions) {
       const status = await lookups.saveDiscogsToken(c.req.valid("json").token);
       // It can be someone else's.
       importer.forget();
+      onTokenSaved?.();
       return c.json(status);
     })
     .delete("/settings/discogs", async (c) => {

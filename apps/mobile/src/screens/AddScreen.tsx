@@ -4,10 +4,10 @@ import { Button, color, Icon, IconButton, space, Text } from "@vinylkrate/ui";
 import { type BarcodeType, CameraView, useCameraPermissions } from "expo-camera";
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useChecking } from "../Checking.tsx";
-import { lookupOptions, useRecords } from "../queries.ts";
+import { lookupOptions, recordsOptions, useRecords } from "../queries.ts";
 import { useBackToTabs } from "../Screen.tsx";
 import { useConnection } from "../Session.tsx";
 
@@ -81,7 +81,7 @@ function useScan() {
   const router = useRouter();
   const queries = useQueryClient();
   const { api } = useConnection();
-  const { data: records = [] } = useRecords();
+  const { data: records } = useRecords();
   const { setChecked } = useChecking();
   const focused = useIsFocused();
   const [scan, setScan] = useState<Scan>({ state: "ready" });
@@ -102,14 +102,17 @@ function useScan() {
   const lookUp = async (barcode: string) => {
     if (busy.current || !focused) return;
     busy.current = true;
-    const owned = recordsWithBarcode(records, barcode);
-    if (owned.length > 0) {
-      setChecked({ recordIds: owned.map(({ id }) => id) });
-      return router.push("/result");
-    }
     const mine = round.current;
-    setScan({ state: "looking", barcode });
+    if (!records) setScan({ state: "looking", barcode });
     try {
+      // Never "nothing found" before it knows the collection.
+      const owned = recordsWithBarcode(records ?? (await queries.ensureQueryData(recordsOptions(api))), barcode);
+      if (mine !== round.current) return;
+      if (owned.length > 0) {
+        setChecked({ recordIds: owned.map(({ id }) => id) });
+        return router.push("/result");
+      }
+      setScan({ state: "looking", barcode });
       const { albums, problem } = await queries.fetchQuery(lookupOptions(api, { barcode }));
       if (mine !== round.current) return;
       const [album, another] = albums;
@@ -129,13 +132,19 @@ function useScan() {
 }
 
 function Camera({ light, onBarcode }: { light: boolean; onBarcode?: (barcode: string) => void }) {
-  const [permission, ask] = useCameraPermissions();
+  const [permission, ask, check] = useCameraPermissions();
   const focused = useIsFocused();
   const canAsk = permission?.canAskAgain ?? false;
   const granted = permission?.granted ?? false;
   useEffect(() => {
     if (!granted && canAsk) void ask();
   }, [granted, canAsk, ask]);
+  // Coming back from Android's settings, where it can have been allowed.
+  useEffect(() => {
+    if (granted) return;
+    const listener = AppState.addEventListener("change", (state) => state === "active" && void check());
+    return () => listener.remove();
+  }, [granted, check]);
 
   if (!permission) return null;
   if (!granted) {

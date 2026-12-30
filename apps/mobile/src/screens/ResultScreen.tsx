@@ -8,6 +8,7 @@ import { useChecking } from "../Checking.tsx";
 import { Cover } from "../Cover.tsx";
 import { choosePressing } from "../choosePressing.ts";
 import { type Checked, verdictOn } from "../ownership.ts";
+import { useOpenRecord } from "../open.ts";
 import { useAddWant, useRecords, useWants } from "../queries.ts";
 import { useBackToTabs, Waiting } from "../Screen.tsx";
 import { wantStatus } from "../wantlist.ts";
@@ -25,6 +26,7 @@ export function ResultScreen() {
 
 function Result({ checked, records }: { checked: Checked; records: CollectionRecord[] }) {
   const router = useRouter();
+  const openRecord = useOpenRecord();
   const close = useBackToTabs();
   const { setChosen } = useChecking();
   const { width } = useWindowDimensions();
@@ -90,12 +92,7 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
           <>
             <Button label="Check another" icon="addOrCheck" variant="dark" onPress={() => router.dismissTo("/add")} />
             <View style={styles.pair}>
-              <Button
-                label="See record"
-                variant="darkQuiet"
-                onPress={() => router.push({ pathname: "/record/[id]", params: { id: String(mine.id) } })}
-                style={styles.half}
-              />
+              <Button label="See record" variant="darkQuiet" onPress={() => openRecord(mine.id)} style={styles.half} />
               <Button label="Add a copy" variant="darkQuiet" onPress={addCopy} style={styles.half} />
             </View>
           </>

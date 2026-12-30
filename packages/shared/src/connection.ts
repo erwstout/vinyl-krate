@@ -13,4 +13,3 @@ export type Connection = z.infer<typeof connectionSchema>;
 
 /** A small write, answered with the same text: shows that request bodies survive the way through Home Assistant. */
 export const echoSchema = z.object({ text: z.string().max(200) });
-export type Echo = z.infer<typeof echoSchema>;

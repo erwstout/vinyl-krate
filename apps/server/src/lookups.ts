@@ -2,7 +2,7 @@ import type { Album, AlbumPressing, DiscogsStatus, LookupResult, LookupSource, P
 import type { Db } from "./db/client.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
-import { SourceError, type SourceOptions } from "./sources/client.ts";
+import { PartialAnswer, SourceError, type SourceOptions } from "./sources/client.ts";
 import { Discogs } from "./sources/discogs.ts";
 import { MusicBrainz } from "./sources/musicbrainz.ts";
 import type { Release } from "./sources/types.ts";
@@ -46,11 +46,11 @@ export class Lookups {
 
   /** Every vinyl pressing of an album. */
   async pressings(source: LookupSource, albumId: string, signal: AbortSignal = lookupDeadline()): Promise<AlbumPressing[]> {
-    return (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).pressings(albumId, signal);
+    return (await this.from(source)).pressings(albumId, signal);
   }
 
   async release(source: LookupSource, id: string, signal: AbortSignal = lookupDeadline()): Promise<Release> {
-    const release = await (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).release(id, signal);
+    const release = await (await this.from(source)).release(id, signal);
     if (!release) throw new AppError("This pressing isn't there any more. Search for it again.", 404);
     return release;
   }
@@ -62,7 +62,7 @@ export class Lookups {
 
   /** When an album first came out, for work nobody is waiting for. Null when the source doesn't know. */
   async originalYear(source: LookupSource, albumId: string): Promise<number | null> {
-    return (source === "discogs" ? await this.requireDiscogs() : this.musicBrainz).originalYear(albumId);
+    return (await this.from(source)).originalYear(albumId);
   }
 
   /** Discogs with the owner's token, and who that is. */
@@ -113,6 +113,7 @@ export class Lookups {
       } catch (err) {
         if (!(err instanceof SourceError)) throw err;
         problem = errorMessage(err);
+        if (err instanceof PartialAnswer) return { source: "discogs", albums: toAlbums(err.found), problem };
       }
     }
     try {
@@ -133,6 +134,10 @@ export class Lookups {
     if (!saved) return null;
     if (this.cached?.token !== saved.token) this.cached = { token: saved.token, discogs: new Discogs(saved.token, this.options) };
     return { discogs: this.cached.discogs, username: saved.username };
+  }
+
+  private async from(source: LookupSource): Promise<Discogs | MusicBrainz> {
+    return source === "discogs" ? this.requireDiscogs() : this.musicBrainz;
   }
 
   private async requireDiscogs(): Promise<Discogs> {

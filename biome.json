@@ -23,6 +23,21 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["apps/mobile/src/**", "packages/shared/src/**", "packages/ui/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": { "deniedGlobals": { "structuredClone": "The phone's JavaScript engine (Hermes) doesn't have it: calling it crashes the app." } }
+            }
+          }
+        }
+      }
+    }
+  ],
   "assist": {
     "enabled": false
   }

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Backups } from "../src/backups.ts";
 import { fromNewerVersion, openDatabase, runMigrations } from "../src/db/client.ts";
-import { settings } from "../src/db/schema.ts";
+import { copies, releases, settings } from "../src/db/schema.ts";
 import { migrationsDir, testDatabase } from "./helpers.ts";
 
 let dir: string | undefined;
@@ -81,6 +81,40 @@ describe("migrations", () => {
     const copy = openDatabase(join(dir, "backups", `vinylkrate-before-9.9.9-db${applied}.db`));
     expect(await copy.db.select().from(settings)).toHaveLength(1);
     copy.close();
+  });
+
+  describe("that rebuild a table", () => {
+    /** What drizzle-kit writes for a change SQLite can't make in place, for a database with one record in it. */
+    async function rebuild(keep: string) {
+      const { database, dir } = await seeded();
+      const { db, sqlite } = database;
+      await db.insert(releases).values({ source: "manual", title: "Night Ferry", artist: "Marla Quist", genres: [], barcodes: [], tracks: [], details: [] });
+      await db.insert(copies).values({ id: "1", releaseId: 1 });
+      const create = String(sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'releases'").get()?.sql);
+      const folder = migrationsWith(dir, "9999_rebuild", [
+        create.replace("`releases`", "`__new_releases`"),
+        `INSERT INTO __new_releases SELECT * FROM releases WHERE ${keep};`,
+        "DROP TABLE releases;",
+        "ALTER TABLE __new_releases RENAME TO releases;",
+      ]);
+      return { ...database, migrate: () => runMigrations(database, folder) };
+    }
+
+    it("keep the copies that belong to its rows", async () => {
+      const { db, sqlite, close, migrate } = await rebuild("true");
+      await migrate();
+      expect(await db.select().from(copies)).toHaveLength(1);
+      expect(sqlite.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+      close();
+    });
+
+    it("change nothing when a copy would lose its record", async () => {
+      const { db, close, migrate } = await rebuild("false");
+      await expect(migrate()).rejects.toThrow("broken foreign key");
+      expect(await db.select().from(releases)).toHaveLength(1);
+      expect(await db.select().from(copies)).toHaveLength(1);
+      close();
+    });
   });
 
   it("changes nothing when the backup fails", async () => {

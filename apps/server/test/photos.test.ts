@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import type { ArtistPhotos } from "@vinylkrate/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
@@ -270,6 +271,17 @@ describe("finding an artist's photo", () => {
     await db.delete(copies).where(eq(copies.releaseId, wanted));
     await photos.run();
     expect((await db.select().from(artists)).map(({ key }) => key)).toEqual(["dialtones", "kofi addo"]);
+  });
+
+  it("looks again for a photo whose file is gone", async () => {
+    const { photos, own, dir } = await finder(answers);
+    await own("Marla Quist");
+    await photos.run();
+    const names = readdirSync(dir).sort();
+    rmSync(join(dir, names[0]!));
+    photos.start();
+    await vi.waitFor(() => expect(readdirSync(dir).sort()).toEqual(names));
+    photos.stop();
   });
 
   it("deletes the photos of artists who are gone when it starts", async () => {
