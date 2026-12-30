@@ -3,10 +3,12 @@ name: CI
 on:
   pull_request:
   push:
-    # release/* collects several PRs for one release (see README → Releasing).
+    # release/next collects several PRs for one release (see README → Releasing).
     branches: [main, "release/**"]
   # The release workflow runs these same checks before it publishes.
   workflow_call:
+  # next.yml starts it on release/next after rebasing that branch.
+  workflow_dispatch:
 
 # A newer push to a PR cancels its older run. Never cancel on main or inside a
 # release. github.workflow is "Release" when called from release.yml, so that
