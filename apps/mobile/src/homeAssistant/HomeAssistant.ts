@@ -12,12 +12,15 @@ export class HomeAssistant {
   private ingress: Ingress | null = null;
   /** The session being asked for, shared by every request that needs one. */
   private opening: Promise<Ingress> | null = null;
+  /** The way to the server, also from before there is a session. */
+  path: string | null;
 
-  /** `onRefused`: Home Assistant doesn't accept this login any more, so only a new one helps. */
-  constructor(platform: Platform, login: Login, onRefused: () => void = () => {}) {
+  /** `onRefused`: Home Assistant doesn't accept this login any more, so only a new one helps. `path`: the way to the server the last time. */
+  constructor(platform: Platform, login: Login, onRefused: () => void = () => {}, path: string | null = null) {
     this.platform = platform;
     this.login = login;
     this.onRefused = onRefused;
+    this.path = path;
   }
 
   /** Like fetch, with a path on VinylKrate's server ("/api/health"). Renews an expired session once. */
@@ -40,7 +43,22 @@ export class HomeAssistant {
 
   /** What an image needs to load from VinylKrate's server. After an error, ask again with the one that `failed`. */
   async image(path: string, failed?: ImageRequest): Promise<ImageRequest> {
-    const ingress = await this.open(failed?.ingress);
+    return this.imageThrough(await this.open(failed?.ingress ?? undefined), path);
+  }
+
+  /**
+   * The same without waiting, so a picture can be there from the first frame.
+   * Before there is a session it only finds what is on the phone, and fails
+   * for the rest. Null when not even the way to the server is known.
+   */
+  imageNow(path: string): ImageRequest | null {
+    if (this.ingress) return this.imageThrough(this.ingress, path);
+    if (this.path === null) return null;
+    const known = joined(this.path, path);
+    return { uri: `${NOWHERE}${known}`, headers: {}, cacheKey: `${this.login.address}${known}`, ingress: null };
+  }
+
+  private imageThrough(ingress: Ingress, path: string): ImageRequest {
     // The cookie changes; the picture behind the path doesn't.
     return { uri: this.url(ingress, path), headers: { Cookie: cookie(ingress) }, cacheKey: this.url(ingress, path), ingress };
   }
@@ -73,6 +91,7 @@ export class HomeAssistant {
       if (!kept || !(err instanceof TokenRefused)) throw err;
       this.ingress = await this.openWith(await this.newTokens());
     }
+    this.path = this.ingress.path;
     return this.ingress;
   }
 
@@ -98,15 +117,22 @@ export class HomeAssistant {
   }
 
   private url(ingress: Ingress, path: string): string {
-    return `${this.login.address}${ingress.path}${path.replace(/^\//, "")}`;
+    return `${this.login.address}${joined(ingress.path, path)}`;
   }
 }
+
+/** `base` ends in a slash. */
+const joined = (base: string, path: string) => `${base}${path.replace(/^\//, "")}`;
+
+/** Nothing listens here on a phone, so a picture that isn't stored fails at once, without asking Home Assistant for it without a session. */
+const NOWHERE = "http://127.0.0.1:9";
 
 export interface ImageRequest {
   uri: string;
   headers: Record<string, string>;
   cacheKey: string;
-  ingress: Ingress;
+  /** Null: from before there was a session. */
+  ingress: Ingress | null;
 }
 
 const cookie = (ingress: Ingress) => `ingress_session=${ingress.session}`;

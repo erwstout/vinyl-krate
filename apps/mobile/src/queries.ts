@@ -27,9 +27,11 @@ import {
   wantsSchema,
   z,
 } from "@vinylkrate/shared";
+import { useEffect, useMemo } from "react";
 import { afterChange } from "./afterChange.ts";
 import { type Api, done, read } from "./api.ts";
-import { withCopy } from "./collection.ts";
+import { isKept } from "./kept.ts";
+import { asPage, withCopy } from "./collection.ts";
 import { MINUTE, SECOND } from "./time.ts";
 import { useConnection } from "./Session.tsx";
 
@@ -39,10 +41,14 @@ const whileCoverPending = (records: CollectionRecord[] | undefined, wait: number
 /** How long the large lists count as fresh. Without it every screen that opens loads them again, over whatever signal a store has. Changes made here always do. */
 const LIST_FRESH = MINUTE;
 
+/** The lists stay while the app is open, so going back to it never starts with a spinner. It still loads again behind that. */
+const KEPT = { gcTime: Number.POSITIVE_INFINITY };
+
 export const recordsOptions = (api: Api) => ({
   queryKey: ["records"],
   queryFn: () => read(api.records.$get(), recordsSchema),
   staleTime: LIST_FRESH,
+  ...KEPT,
 });
 
 /** The whole collection. */
@@ -54,13 +60,25 @@ export function useRecords() {
   });
 }
 
+/** The same, for telling what isn't in it: missing while it is only known from the last time the app was open. */
+export function useCurrentRecords() {
+  const collection = useRecords();
+  const { data, error, refetch } = collection;
+  return { data: isKept(collection) ? undefined : data, error, refetch };
+}
+
+const wantsOptions = (api: Api) => ({
+  queryKey: ["wants"],
+  queryFn: () => read(api.wants.$get(), wantsSchema),
+  staleTime: LIST_FRESH,
+  ...KEPT,
+});
+
 /** The whole wantlist, newest first. */
 export function useWants() {
   const { api } = useConnection();
   return useQuery({
-    queryKey: ["wants"],
-    queryFn: () => read(api.wants.$get(), wantsSchema),
-    staleTime: LIST_FRESH,
+    ...wantsOptions(api),
     refetchInterval: ({ state: { data } }) => (data?.some(({ coverPending }) => coverPending) ? 15 * SECOND : false),
   });
 }
@@ -69,10 +87,22 @@ export function useWants() {
 export function useRecord(id: number) {
   const { api } = useConnection();
   return useQuery({
+    // Not kept for longer than usual: "Your copy" starts from it, and would save old values.
     queryKey: ["records", id],
     queryFn: () => read(api.records[":id"].$get({ param: { id: String(id) } }), recordPageSchema),
     refetchInterval: ({ state: { data } }) => (data?.detailsPending ? 15 * SECOND : whileCoverPending(data && [data], 5 * SECOND)),
   });
+}
+
+/** The same to look at, not to change: until the server has sent it, or when it can't, this is what the list has of the record. */
+export function useRecordPage(id: number) {
+  const { data: records } = useRecords();
+  const { data, error, refetch } = useRecord(id);
+  const early = useMemo(() => {
+    const listed = records?.find((record) => record.id === id);
+    return listed && asPage(listed);
+  }, [records, id]);
+  return { data: data ?? early, complete: data !== undefined, error, refetch };
 }
 
 /** The address of Discogs' own cover, for a record that has none. */
@@ -88,16 +118,34 @@ export function useDiscogsCover(id: number, enabled: boolean) {
 
 const photosByArtist = ({ photos }: ArtistPhotos) => new Map(photos.map((photo) => [photo.artist, photo]));
 
+const artistPhotosOptions = (api: Api) => ({
+  queryKey: ["artist-photos"],
+  queryFn: () => read(api.artists.photos.$get(), artistPhotosSchema),
+  staleTime: LIST_FRESH,
+  ...KEPT,
+});
+
 /** The photos of the artists in the collection, by their key. A search for many takes hours, so it only looks for new ones once a minute. */
 export function useArtistPhotos() {
   const { api } = useConnection();
   return useQuery({
-    queryKey: ["artist-photos"],
-    queryFn: () => read(api.artists.photos.$get(), artistPhotosSchema),
+    ...artistPhotosOptions(api),
     select: photosByArtist,
-    staleTime: LIST_FRESH,
     refetchInterval: ({ state: { data } }) => (data?.searching ? MINUTE : false),
   });
+}
+
+/** Loads what the other tabs show once the collection is in, so the first visit to them doesn't wait. */
+export function usePreloadTabs() {
+  const { api } = useConnection();
+  const queries = useQueryClient();
+  const collection = useRecords();
+  const loaded = collection.isSuccess && !isKept(collection);
+  useEffect(() => {
+    if (!loaded) return;
+    void queries.prefetchQuery(wantsOptions(api));
+    void queries.prefetchQuery(artistPhotosOptions(api));
+  }, [loaded, api, queries]);
 }
 
 /** The address of Discogs' photo of who made a record. */
@@ -153,6 +201,9 @@ function useChange<Input, Result>(change: (api: Api, input: Input) => Promise<Re
   });
 }
 
+/** One change doesn't make the rest of a list newer. */
+const sameAge = (queries: QueryClient, list: string) => ({ updatedAt: queries.getQueryState([list])?.dataUpdatedAt });
+
 export const useAddRecord = () => useChange((api, json: AddRecord) => read(api.records.$post({ json }), z.object({ id: z.number() })));
 
 export const useAddCopy = () =>
@@ -165,7 +216,7 @@ export const useUpdateCopy = () =>
     (api, { id, fields }: { id: string; fields: CopyFields }) => done(api.copies[":id"].$put({ param: { id }, json: fields })),
     (queries, { id, fields }) => {
       const saved = copyFieldsSchema.parse(fields);
-      queries.setQueryData<CollectionRecord[]>(["records"], (records) => records?.map((record) => withCopy(record, id, saved)));
+      queries.setQueryData<CollectionRecord[]>(["records"], (records) => records?.map((record) => withCopy(record, id, saved)), sameAge(queries, "records"));
       const pages = { queryKey: ["records"], predicate: ({ queryKey }: Query) => queryKey.length > 1 };
       queries.setQueriesData<RecordPage>(pages, (record) => record && withCopy(record, id, saved));
     },
@@ -180,7 +231,7 @@ export const useUpdateWant = () =>
     (api, { id, fields }: { id: number; fields: ChangeWant }) => done(api.wants[":id"].$put({ param: { id: String(id) }, json: fields })),
     (queries, { id, fields }) => {
       const saved = wantFieldsSchema.parse(fields);
-      queries.setQueryData<Want[]>(["wants"], (wants) => wants?.map((want) => (want.id === id ? { ...want, ...saved } : want)));
+      queries.setQueryData<Want[]>(["wants"], (wants) => wants?.map((want) => (want.id === id ? { ...want, ...saved } : want)), sameAge(queries, "wants"));
     },
   );
 

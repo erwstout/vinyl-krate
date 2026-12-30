@@ -8,16 +8,16 @@ import { circleIn, Cover } from "../Cover.tsx";
 import { bySide, count, formatDate, formatPrice, known, playingTime, withOriginal } from "../format.ts";
 import { useOpenArtist, useOpenRecord } from "../open.ts";
 import { openLink } from "../openLink.ts";
-import { useDiscogsCover, useRecord, useRecords } from "../queries.ts";
+import { useDiscogsCover, useRecordPage, useRecords } from "../queries.ts";
 import { Section, Waiting } from "../Screen.tsx";
 
 export function RecordScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
-  const { data: record, error, refetch } = useRecord(id);
-  return record ? <RecordDetails record={record} error={error} /> : <Waiting error={error} onRetry={refetch} />;
+  const { data: record, complete, error, refetch } = useRecordPage(id);
+  return record ? <RecordDetails record={record} complete={complete} error={error} onRetry={refetch} /> : <Waiting error={error} onRetry={refetch} />;
 }
 
-function RecordDetails({ record, error }: { record: RecordPage; error: Error | null }) {
+function RecordDetails({ record, complete, error, onRetry }: { record: RecordPage; complete: boolean; error: Error | null; onRetry: () => void }) {
   const router = useRouter();
   const openArtist = useOpenArtist();
   const { width } = useWindowDimensions();
@@ -37,9 +37,10 @@ function RecordDetails({ record, error }: { record: RecordPage; error: Error | n
             {error.message}
           </Text>
         )}
+        {error && !complete && <Button label="Try again" variant="quiet" onPress={onRetry} />}
         <View style={{ height: size }}>
           <Disc size={size * 0.94} left={size * 0.36} />
-          <Cover source={record.cover ?? discogsCover.data?.url ?? null} title={title} artist={artist} size={size} />
+          <Cover source={record.cover ?? discogsCover.data?.url ?? null} preview={record.thumb} title={title} artist={artist} size={size} />
         </View>
         <View style={styles.what}>
           <Text variant="title" style={styles.title}>
@@ -65,11 +66,16 @@ function RecordDetails({ record, error }: { record: RecordPage; error: Error | n
           ))}
           <Button label="Add another copy" icon="plus" variant="quiet" onPress={() => router.push({ pathname: "/copy", params: { record: String(id) } })} />
         </Section>
-        {tracks.length > 0 && <Tracks tracks={tracks} />}
-        {record.detailsPending && <Text style={styles.soft}>Discogs hasn’t sent the tracks and other details yet.</Text>}
-        <Pressing record={record} />
-        <MoreByArtist record={record} />
-        <Credits record={record} discogsCover={discogsCover.data?.url != null} />
+        {/* The tracks come first, so the rest waits for them: it would else move down. */}
+        {(complete || error) && (
+          <>
+            {tracks.length > 0 && <Tracks tracks={tracks} />}
+            {record.detailsPending && <Text style={styles.soft}>Discogs hasn’t sent the tracks and other details yet.</Text>}
+            <Pressing record={record} />
+            <MoreByArtist record={record} />
+            <Credits record={record} discogsCover={discogsCover.data?.url != null} />
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

@@ -52,6 +52,7 @@ export function ConnectionScreen() {
         home={home}
         path="/api/connection/cover"
         alt="Test cover"
+        uncached
         style={styles.cover}
         onLoad={() => setCover({ state: "ok", detail: "Loaded" })}
         onError={(detail) => setCover({ state: "failed", detail })}

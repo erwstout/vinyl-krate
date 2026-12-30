@@ -11,7 +11,7 @@ import { byAlbum } from "../collection.ts";
 import { Cover } from "../Cover.tsx";
 import { count, known, labelAndNumber, listed, withOriginal } from "../format.ts";
 import type { Checked } from "../ownership.ts";
-import { type LookupQuery, useArtistPhotos, useLookup, useRecords } from "../queries.ts";
+import { type LookupQuery, useArtistPhotos, useLookup, useCurrentRecords } from "../queries.ts";
 import { Screen, Section, Waiting } from "../Screen.tsx";
 
 /** How long typing has to stop before asking Discogs, which allows one search a second. */
@@ -31,7 +31,7 @@ export function SearchScreen() {
   const router = useRouter();
   const openRecord = useOpenRecord();
   const { setChecked } = useChecking();
-  const collection = useRecords();
+  const collection = useCurrentRecords();
   const records = collection.data ?? NO_RECORDS;
   const artists = useMemo(() => listArtists(records), [records]);
   const [text, setText] = useState("");

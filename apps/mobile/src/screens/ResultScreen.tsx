@@ -9,14 +9,15 @@ import { Cover } from "../Cover.tsx";
 import { choosePressing } from "../choosePressing.ts";
 import { type Checked, verdictOn } from "../ownership.ts";
 import { useOpenRecord } from "../open.ts";
-import { useAddWant, useRecords, useWants } from "../queries.ts";
+import { useAddWant, useCurrentRecords, useWants } from "../queries.ts";
+import { isKept } from "../kept.ts";
 import { useBackToTabs, Waiting } from "../Screen.tsx";
 import { wantStatus } from "../wantlist.ts";
 
 /** Orange: you own it. White: you don't. Readable at arm's length. */
 export function ResultScreen() {
   const { checked } = useChecking();
-  const { data: records, error, refetch } = useRecords();
+  const { data: records, error, refetch } = useCurrentRecords();
   // Android can end the app in the background and come back to this screen without what was found.
   if (!checked) return <Redirect href="/" />;
   // Never says "not yours" before it knows the collection.
@@ -30,7 +31,9 @@ function Result({ checked, records }: { checked: Checked; records: CollectionRec
   const close = useBackToTabs();
   const { setChosen } = useChecking();
   const { width } = useWindowDimensions();
-  const { data: wants, isPending: loadingWants } = useWants();
+  const wantlist = useWants();
+  const wants = isKept(wantlist) ? undefined : wantlist.data;
+  const loadingWants = wants === undefined && wantlist.isFetching;
   const addWant = useAddWant();
   const verdict = verdictOn(checked, records);
   if (!verdict) return <Redirect href="/" />;
