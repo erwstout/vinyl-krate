@@ -1,5 +1,6 @@
 import { color, font } from "@vinylkrate/ui";
 import { Image, type ImageStyle } from "expo-image";
+import { useState } from "react";
 import { type StyleProp, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { onServer, useFailedPictures } from "./failedPictures.ts";
 import { ServerImage } from "./ServerImage.tsx";
@@ -8,6 +9,8 @@ import { useConnection } from "./Session.tsx";
 export interface CoverProps {
   /** A path on VinylKrate's server, or an address at a source. Null: none. */
   source: string | null;
+  /** A smaller one on the server, to show while that loads. */
+  preview?: string | null;
   title: string;
   artist: string;
   /** Width and height. */
@@ -18,16 +21,39 @@ export interface CoverProps {
 }
 
 /** A record's front cover, or a plain paper sleeve when there is none or it can't load. */
-export function Cover({ source, title, artist, size, plain, style }: CoverProps) {
+export function Cover({ source, preview, title, artist, size, plain, style }: CoverProps) {
   const { home } = useConnection();
   const { hasFailed, fail } = useFailedPictures();
+  // It got its picture while on screen: that fades in over the sleeve, instead of a gap.
+  const [hadNone] = useState(source === null);
   const alt = `${title} by ${artist}, front cover`;
   const box = [{ width: size, height: size, backgroundColor: color.surface }, style];
   if (source === null || hasFailed(source)) return <Sleeve title={title} artist={artist} size={size} plain={plain} style={style} />;
-  if (onServer(source)) return <ServerImage home={home} path={source} alt={alt} style={box} onError={() => fail(source)} />;
-  // Not on the phone's disk: Discogs' pictures may not be kept.
-  return <Image source={source} alt={alt} style={box} cachePolicy="memory" onError={() => fail(source)} />;
+  const picture = {
+    alt,
+    style: hadNone ? StyleSheet.absoluteFill : box,
+    transition: hadNone ? FADE_IN : undefined,
+    onError: () => fail(source),
+  };
+  const image = onServer(source) ? (
+    <ServerImage home={home} path={source} preview={preview} {...picture} />
+  ) : (
+    // Not on the phone's disk: Discogs' pictures may not be kept.
+    <Image source={source} cachePolicy="memory" {...picture} />
+  );
+  if (!hadNone) return image;
+  return (
+    <View style={[{ width: size, height: size }, style]}>
+      <View aria-hidden>
+        <Sleeve title={title} artist={artist} size={size} plain={plain} />
+      </View>
+      {image}
+    </View>
+  );
 }
+
+/** For a picture that replaces something. Not when it was on screen a moment ago. */
+export const FADE_IN = { duration: 200, skipOnCacheHit: "memory" } as const;
 
 /** Makes circles as wide as a part of `size`: a record is a few of them. */
 export const circleIn = (size: number) => (part: number, backgroundColor: string) => ({

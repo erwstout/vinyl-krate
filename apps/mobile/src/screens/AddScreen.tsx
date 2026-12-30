@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useChecking } from "../Checking.tsx";
-import { lookupOptions, recordsOptions, useRecords } from "../queries.ts";
+import { lookupOptions, recordsOptions, useCurrentRecords } from "../queries.ts";
 import { useBackToTabs } from "../Screen.tsx";
 import { useConnection } from "../Session.tsx";
 
@@ -81,7 +81,7 @@ function useScan() {
   const router = useRouter();
   const queries = useQueryClient();
   const { api } = useConnection();
-  const { data: records } = useRecords();
+  const { data: records } = useCurrentRecords();
   const { setChecked } = useChecking();
   const focused = useIsFocused();
   const [scan, setScan] = useState<Scan>({ state: "ready" });
@@ -106,7 +106,7 @@ function useScan() {
     if (!records) setScan({ state: "looking", barcode });
     try {
       // Never "nothing found" before it knows the collection.
-      const owned = recordsWithBarcode(records ?? (await queries.ensureQueryData(recordsOptions(api))), barcode);
+      const owned = recordsWithBarcode(records ?? (await queries.fetchQuery(recordsOptions(api))), barcode);
       if (mine !== round.current) return;
       if (owned.length > 0) {
         setChecked({ recordIds: owned.map(({ id }) => id) });

@@ -9,8 +9,17 @@ export interface Artist {
   records: CollectionRecord[];
 }
 
+/** The artists of a collection, for as long as that is in use. The tab and every artist's page ask for them. */
+const listedArtists = new WeakMap<CollectionRecord[], Artist[]>();
+
 /** Everyone in the collection, those with the most records first. */
 export function listArtists(records: CollectionRecord[]): Artist[] {
+  const listed = listedArtists.get(records) ?? sortedArtists(records);
+  listedArtists.set(records, listed);
+  return listed;
+}
+
+function sortedArtists(records: CollectionRecord[]): Artist[] {
   return [...groupByArtist(records)]
     .map(([key, own]) => ({ key, name: usualName(own), records: own }))
     .sort((a, b) => b.records.length - a.records.length || compare(a.key, b.key));
