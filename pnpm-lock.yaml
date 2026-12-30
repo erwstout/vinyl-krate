@@ -202,6 +202,9 @@ importers:
       '@semantic-release/changelog':
         specifier: ^8.0.0
         version: 8.0.0(@semantic-release/core@1.0.0(supports-color@8.1.1))
+      '@semantic-release/commit-analyzer':
+        specifier: ^14.0.0
+        version: 14.0.0(@semantic-release/core@1.0.0(supports-color@8.1.1))(supports-color@8.1.1)
       '@semantic-release/exec':
         specifier: ^8.0.1
         version: 8.0.1(@semantic-release/core@1.0.0(supports-color@8.1.1))(supports-color@8.1.1)
