@@ -81,6 +81,16 @@ export function byAlbum(records: CollectionRecord[]): CollectionRecord[][] {
 /** A record's page as far as the list knows it, to show until the server has sent the rest. */
 export const asPage = (record: CollectionRecord): RecordPage => ({ ...record, tracks: [], details: [], sourceUrl: null });
 
+/** The records after deleting these copies: without the ones that have none left. */
+export function withoutCopies(records: CollectionRecord[], ids: string[]): CollectionRecord[] {
+  const gone = new Set(ids);
+  return records.flatMap((record) => {
+    const copies = record.copies.filter(({ id }) => !gone.has(id));
+    if (copies.length === record.copies.length) return [record];
+    return copies.length > 0 ? [{ ...record, copies }] : [];
+  });
+}
+
 /** The record with other values for one of its copies, as the server will send it. */
 export const withCopy = <T extends CollectionRecord>(record: T, id: string, fields: CopyFields): T => ({
   ...record,

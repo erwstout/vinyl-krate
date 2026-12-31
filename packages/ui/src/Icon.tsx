@@ -24,6 +24,9 @@ const shapes = {
   crate: <Path d="M5 11a7 7 0 0 1 14 0M3 11h5l4 5 4-5h5v9H3z" />,
   artist: [<Circle key="head" cx={12} cy={8} r={4} />, <Path key="shoulders" d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" />],
   bookmark: <Path d="M6 3.5h12V21l-6-4.5L6 21z" />,
+  /** A chosen one among others. */
+  select: [<Rect key="other" x={3.5} y={3.5} width={13} height={13} rx={2} />, <Path key="chosen" d="M20.5 8v12.5H8M7 10l2.3 2.3L13.3 8" />],
+  trash: <Path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5l1 14h10l1-14M10 10.5v6M14 10.5v6" />,
   list: <Path d="M9 6h12M9 12h12M9 18h12M3.5 6h1.5M3.5 12h1.5M3.5 18h1.5" />,
 } satisfies Record<string, ReactNode>;
 

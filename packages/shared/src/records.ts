@@ -72,6 +72,9 @@ export const copySchema = copyFieldsSchema.extend({
 });
 export type Copy = z.infer<typeof copySchema>;
 
+/** Copies to delete together, by ID. */
+export const deleteCopiesSchema = z.object({ ids: z.array(z.uuid()).min(1) });
+
 /** A record in the collection: one pressing, with the copies of it. */
 export const recordSchema = pressingFactsSchema.extend({
   id: z.number(),

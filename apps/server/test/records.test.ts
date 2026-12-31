@@ -117,6 +117,22 @@ describe("copies", () => {
     expect((await send("DELETE", `/copies/${second.id}`)).status).toBe(204);
   });
 
+  it("can be deleted many at once, which leaves copies that weren't chosen", async () => {
+    const { send, records } = await collection();
+    const [first, second, added, other] = [newCopy(), newCopy(), newCopy(), newCopy()];
+    await send("POST", "/records", { release: discogs, copy: first });
+    const id = (await records())[0]?.id;
+    await send("POST", `/records/${id}/copies`, second);
+    // Someone else added this one after the phone loaded the list.
+    await send("POST", `/records/${id}/copies`, added);
+    await send("POST", "/records", { release: { source: "musicbrainz", sourceId: musicBrainzRelease.id }, copy: other });
+    // Far more than SQLite takes in one list, and most of them gone already.
+    const ids = [first.id, second.id, other.id, ...Array.from({ length: 20_000 }, () => randomUUID())];
+    for (let i = 0; i < 2; i++) expect((await send("POST", "/copies/delete", { ids })).status).toBe(204);
+    expect((await records()).map((record) => [record.id, record.copies.map((copy) => copy.id)])).toEqual([[id, [added.id]]]);
+    expect((await send("POST", "/copies/delete", { ids: [] })).status).toBe(400);
+  });
+
   it("answers 404 for a record that is gone", async () => {
     const { send } = await collection();
     expect((await send("GET", "/records/12")).status).toBe(404);
