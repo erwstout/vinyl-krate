@@ -4,6 +4,7 @@ import {
   changeWantSchema,
   type ApiErrorBody,
   copyFieldsSchema,
+  deleteCopiesSchema,
   discogsTokenSchema,
   foundPressingSchema,
   lookupQuerySchema,
@@ -17,7 +18,7 @@ import type { Env } from "./caller.ts";
 import type { Db } from "./db/client.ts";
 import { lookupDeadline } from "./lookups.ts";
 import type { PictureStore } from "./pictures.ts";
-import { addCopy, addRecord, deleteCopy, getRecord, listRecords, updateCopy } from "./records.ts";
+import { addCopy, addRecord, deleteCopies, getRecord, listRecords, updateCopy } from "./records.ts";
 import { jsonBody, pathParams, queryParams } from "./validate.ts";
 import { addWant, deleteWant, listWants, updateWant } from "./wantlist.ts";
 
@@ -41,31 +42,38 @@ async function discogsId(db: Db, id: number): Promise<string | null> {
 
 /** The records, their copies and their covers. */
 export function collectionRoutes({ database: { db }, lookups, covers, onRecordAdded }: AppOptions) {
-  return new Hono<Env>()
-    .get("/records", async (c) => c.json(await listRecords(db)))
-    .post("/records", jsonBody(addRecordSchema), async (c) => {
-      const id = await addRecord(db, lookups, c.req.valid("json"));
-      onRecordAdded?.();
-      return c.json({ id }, 201);
-    })
-    .get("/records/:id", recordId, async (c) => c.json(await getRecord(db, c.req.valid("param").id)))
-    .post("/records/:id/copies", recordId, jsonBody(newCopySchema), async (c) => {
-      await addCopy(db, c.req.valid("param").id, c.req.valid("json"));
-      return c.body(null, 204);
-    })
-    .get("/records/:id/discogs-cover", recordId, async (c) => {
-      const id = await discogsId(db, c.req.valid("param").id);
-      return c.json({ url: id && (await lookups.discogsCover(id, whileWaiting(c))) });
-    })
-    .put("/copies/:id", copyId, jsonBody(copyFieldsSchema), async (c) => {
-      await updateCopy(db, c.req.valid("param").id, c.req.valid("json"));
-      return c.body(null, 204);
-    })
-    .delete("/copies/:id", copyId, async (c) => {
-      await deleteCopy(db, c.req.valid("param").id);
-      return c.body(null, 204);
-    })
-    .get("/covers/:name", (c) => storedPicture(c, covers, "cover"));
+  return (
+    new Hono<Env>()
+      .get("/records", async (c) => c.json(await listRecords(db)))
+      .post("/records", jsonBody(addRecordSchema), async (c) => {
+        const id = await addRecord(db, lookups, c.req.valid("json"));
+        onRecordAdded?.();
+        return c.json({ id }, 201);
+      })
+      .get("/records/:id", recordId, async (c) => c.json(await getRecord(db, c.req.valid("param").id)))
+      .post("/records/:id/copies", recordId, jsonBody(newCopySchema), async (c) => {
+        await addCopy(db, c.req.valid("param").id, c.req.valid("json"));
+        return c.body(null, 204);
+      })
+      .get("/records/:id/discogs-cover", recordId, async (c) => {
+        const id = await discogsId(db, c.req.valid("param").id);
+        return c.json({ url: id && (await lookups.discogsCover(id, whileWaiting(c))) });
+      })
+      .put("/copies/:id", copyId, jsonBody(copyFieldsSchema), async (c) => {
+        await updateCopy(db, c.req.valid("param").id, c.req.valid("json"));
+        return c.body(null, 204);
+      })
+      .delete("/copies/:id", copyId, async (c) => {
+        await deleteCopies(db, [c.req.valid("param").id]);
+        return c.body(null, 204);
+      })
+      // By copy, not by record: one that someone else added in the meantime stays.
+      .post("/copies/delete", jsonBody(deleteCopiesSchema), async (c) => {
+        await deleteCopies(db, c.req.valid("json").ids);
+        return c.body(null, 204);
+      })
+      .get("/covers/:name", (c) => storedPicture(c, covers, "cover"))
+  );
 }
 
 async function storedPicture(c: Context, from: Pick<PictureStore, "read">, what: "cover" | "photo") {

@@ -31,7 +31,7 @@ import { useEffect, useMemo } from "react";
 import { afterChange } from "./afterChange.ts";
 import { type Api, done, read } from "./api.ts";
 import { isKept } from "./kept.ts";
-import { asPage, withCopy } from "./collection.ts";
+import { asPage, withCopy, withoutCopies } from "./collection.ts";
 import { MINUTE, SECOND } from "./time.ts";
 import { useConnection } from "./Session.tsx";
 
@@ -222,7 +222,28 @@ export const useUpdateCopy = () =>
     },
   );
 
-export const useDeleteCopy = () => useChange((api, id: string) => done(api.copies[":id"].$delete({ param: { id } })));
+/** So they don't stay on the wall until the list is in again. */
+const showDeleted = (queries: QueryClient, ids: string[]) =>
+  queries.setQueryData<CollectionRecord[]>(["records"], (records) => records && withoutCopies(records, ids), sameAge(queries, "records"));
+
+export const useDeleteCopy = () =>
+  useChange(
+    (api, id: string) => done(api.copies[":id"].$delete({ param: { id } })),
+    (queries, id) => showDeleted(queries, [id]),
+  );
+
+/** Deletes whole records: every copy of them that the phone knows of. */
+export const useDeleteRecords = () =>
+  useChange(
+    async (api, records: CollectionRecord[]) => {
+      const ids = copyIds(records);
+      for (let i = 0; i < ids.length; i += DELETE_AT_ONCE) await done(api.copies.delete.$post({ json: { ids: ids.slice(i, i + DELETE_AT_ONCE) } }));
+    },
+    (queries, records) => showDeleted(queries, copyIds(records)),
+  );
+/** Copies per request, which can't be larger than a megabyte. When one fails, trying again starts over: deleting twice is fine. */
+const DELETE_AT_ONCE = 10_000;
+const copyIds = (records: CollectionRecord[]) => records.flatMap(({ copies }) => copies.map(({ id }) => id));
 
 export const useAddWant = () => useChange((api, json: FoundPressing) => done(api.wants.$post({ json })));
 

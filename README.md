@@ -10,7 +10,7 @@ A self-hosted vinyl record collection app: an Android app for the shelf and the 
 **Early days.** What works:
 
 - **Add or check:** search by artist, title or catalog number, or scan a barcode, and see at a glance whether you already own it.
-- **Collection:** a wall of covers or a list, with sorting and filters. Every record has a page with its tracks, pressing details and your copies: condition, price, store, crate and notes.
+- **Collection:** a wall of covers or a list, with sorting and filters. Every record has a page with its tracks, pressing details and your copies: condition, price, store, crate and notes. Delete a record there, or hold one in the collection to select several and delete them together.
 - **Wantlist:** what you are looking for, in the order a store shelves it: genre, then artist. Say which pressing and how much you want to pay. A record leaves the list when you add it to the collection.
 - **Artists:** everyone in your collection with a photo, and a page for each with what you own and want by them in order of release.
 - **Import from Discogs:** copies the collection you keep there, once, with your grades, folders and notes. It shows what it found before adding anything. There is no sync, and nothing on Discogs changes.

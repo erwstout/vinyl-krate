@@ -1,7 +1,7 @@
 import { type Album, type CollectionRecord, emptyCopy, recordPageSchema, sameAlbum } from "@vinylkrate/shared";
 import { testRecord } from "@vinylkrate/shared/testing";
 import { describe, expect, it } from "vitest";
-import { asPage, byAlbum, choices, decadeName, filterRecords, letterOf, noFilters, sortRecords, withCopy } from "../src/collection.ts";
+import { asPage, byAlbum, choices, decadeName, filterRecords, letterOf, noFilters, sortRecords, withCopy, withoutCopies } from "../src/collection.ts";
 import { bySide, formatPrice, listed, parsePrice, playingTime } from "../src/format.ts";
 import { verdictOn } from "../src/ownership.ts";
 
@@ -88,6 +88,13 @@ it("shows a changed copy before the server is asked again", () => {
   const after = withCopy(before, "a", { ...emptyCopy, recordCondition: "NM" });
   expect(after.copies).toEqual([{ ...before.copies[0], notes: null, recordCondition: "NM" }, before.copies[1]]);
   expect(before.copies[0]?.notes).toBe("Old");
+});
+
+it("leaves out deleted records before the server is asked again", () => {
+  const records = [record(1, { copies: [copy({ id: "a" }), copy({ id: "b" })] }), record(2, { copies: [copy({ id: "c" })] }), record(3)];
+  const after = withoutCopies(records, ["a", "c", "gone already"]);
+  expect(after).toEqual([{ ...records[0], copies: [records[0]?.copies[1]] }, records[2]]);
+  expect(records[0]?.copies).toHaveLength(2);
 });
 
 describe("prices", () => {

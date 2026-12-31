@@ -8,17 +8,19 @@ export interface IconButtonProps {
   /** For one that switches something on and off. */
   pressed?: boolean;
   color?: string;
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function IconButton({ icon, label, onPress, pressed, color, style }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, pressed, color, disabled = false, style }: IconButtonProps) {
   return (
     <Pressable
       role="button"
       aria-label={label}
       aria-selected={pressed}
+      disabled={disabled}
       onPress={onPress}
-      style={(state) => [styles.button, style, state.pressed && styles.pressed]}
+      style={(state) => [styles.button, style, (state.pressed || disabled) && styles.faded]}
     >
       <Icon name={icon} color={color} />
     </Pressable>
@@ -27,5 +29,5 @@ export function IconButton({ icon, label, onPress, pressed, color, style }: Icon
 
 const styles = StyleSheet.create({
   button: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  pressed: { opacity: 0.6 },
+  faded: { opacity: 0.6 },
 });
