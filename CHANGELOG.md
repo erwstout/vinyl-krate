@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0](https://github.com/erwstout/vinyl-krate/compare/v0.4.0...v0.5.0) (2026-12-31)
+
+### Features
+
+* delete records, one at a time or several together ([#32](https://github.com/erwstout/vinyl-krate/issues/32)) ([cb083c7](https://github.com/erwstout/vinyl-krate/commit/cb083c764aa019afa47ed2fe09036c27680b551e))
+
 ## [0.4.0](https://github.com/erwstout/vinyl-krate/compare/v0.3.0...v0.4.0) (2026-12-31)
 
 ### Features
