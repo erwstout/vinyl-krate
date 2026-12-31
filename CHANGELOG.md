@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/erwstout/vinyl-krate/compare/v0.3.0...v0.4.0) (2026-12-31)
+
+### Features
+
+* show the app's version in Settings ([#31](https://github.com/erwstout/vinyl-krate/issues/31)) ([bd091e5](https://github.com/erwstout/vinyl-krate/commit/bd091e5ca9dd9b28f93c6e39270e5f92e56594c0))
+* show the collection at launch and smooth out navigation ([#27](https://github.com/erwstout/vinyl-krate/issues/27)) ([3d6df4a](https://github.com/erwstout/vinyl-krate/commit/3d6df4ae8cf967f8b17cf962254b9086c5050990))
+
+### Bug Fixes
+
+* hide the vertical scroll bars ([#30](https://github.com/erwstout/vinyl-krate/issues/30)) ([ae74636](https://github.com/erwstout/vinyl-krate/commit/ae74636ae786c08c26a2b5523b19e86a31386de2))
+* keep large collections fast, and logins, edits and covers safe ([#25](https://github.com/erwstout/vinyl-krate/issues/25)) ([4266155](https://github.com/erwstout/vinyl-krate/commit/426615531a87662067d48e6ea5b379d1ed69c703))
+
 ## [0.3.0](https://github.com/erwstout/vinyl-krate/compare/v0.2.0...v0.3.0) (2026-12-29)
 
 ### Features
