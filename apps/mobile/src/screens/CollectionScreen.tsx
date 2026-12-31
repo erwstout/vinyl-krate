@@ -1,9 +1,9 @@
 import type { CollectionRecord } from "@vinylkrate/shared";
 import { Button, color, font, Icon, IconButton, radius, space, Text } from "@vinylkrate/ui";
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
-import { BackHandler, FlatList, Pressable, type RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, type RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import symbol from "../../assets/symbol-on-dark.png";
 import { confirmDelete } from "../confirmDelete.ts";
@@ -17,6 +17,7 @@ import { useDeleteRecords, useDiscogs, useRecords } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
 import { TabTitle } from "../TabHeader.tsx";
+import { stay, useBackButton } from "../useBackButton.ts";
 import { usePullRefresh } from "../usePullRefresh.tsx";
 
 const layouts = { wall: "Wall view", list: "List view" } as const;
@@ -106,8 +107,6 @@ interface Selection {
   toggle: (id: number) => void;
 }
 
-const ignore = () => {};
-
 /** Choosing records to do something with. The phone's back button ends it. Nothing changes while `busy` doing it. */
 function useSelection(busy: boolean, onStop: () => void) {
   const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
@@ -120,18 +119,8 @@ function useSelection(busy: boolean, onStop: () => void) {
     setSelected(null);
     onStop();
   }, [onStop]);
-  const selecting = selected !== null;
-  useFocusEffect(
-    useCallback(() => {
-      if (!selecting) return;
-      const back = BackHandler.addEventListener("hardwareBackPress", () => {
-        if (!busy) stop();
-        return true;
-      });
-      return () => back.remove();
-    }, [selecting, busy, stop]),
-  );
-  return { selected, toggle: busy ? ignore : toggle, choose, stop };
+  useBackButton(selected === null ? undefined : busy ? stay : stop);
+  return { selected, toggle: busy ? stay : toggle, choose, stop };
 }
 
 /** What a record does when pressed, on the wall and in the list. */

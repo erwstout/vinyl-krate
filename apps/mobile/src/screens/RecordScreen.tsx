@@ -10,13 +10,15 @@ import { bySide, count, formatDate, formatPrice, known, playingTime, withOrigina
 import { useOpenArtist, useOpenRecord } from "../open.ts";
 import { openLink } from "../openLink.ts";
 import { useDeleteRecords, useDiscogsCover, useRecordPage, useRecords } from "../queries.ts";
-import { Section, Waiting } from "../Screen.tsx";
+import { Section, useBackToTabs, Waiting } from "../Screen.tsx";
+import { stay, useBackButton } from "../useBackButton.ts";
 
 export function RecordScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { data: record, complete, error, refetch } = useRecordPage(id);
   // Here and not in the details: those go when a record is deleted before its page has loaded, and nothing would go back then.
   const remove = useDeleteRecords();
+  useBackButton(remove.isPending ? stay : undefined);
   return record ? (
     <RecordDetails record={record} complete={complete} error={error} onRetry={refetch} remove={remove} />
   ) : (
@@ -35,6 +37,8 @@ interface RecordDetailsProps {
 function RecordDetails({ record, complete, error, onRetry, remove }: RecordDetailsProps) {
   const router = useRouter();
   const openArtist = useOpenArtist();
+  // Not one screen back: the same record can be open further down.
+  const back = useBackToTabs();
   const { width } = useWindowDimensions();
   const { id, title, artist, copies, tracks } = record;
   const discogsCover = useDiscogsCover(id, record.cover === null && !record.coverPending && record.source === "discogs");
@@ -56,7 +60,7 @@ function RecordDetails({ record, complete, error, onRetry, remove }: RecordDetai
             icon="trash"
             label="Delete this record"
             disabled={remove.isPending}
-            onPress={() => confirmDelete([record], () => remove.mutate([record], { onSuccess: () => router.back() }))}
+            onPress={() => confirmDelete([record], () => remove.mutate([record], { onSuccess: back }))}
           />
         </View>
         {remove.error && (

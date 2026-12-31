@@ -233,14 +233,19 @@ export const useDeleteCopy = () =>
   );
 
 /** Deletes whole records: every copy of them that the phone knows of. */
-export const useDeleteRecords = () =>
-  useChange(
-    async (api, records: CollectionRecord[]) => {
+export function useDeleteRecords() {
+  const { api } = useConnection();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async (records: CollectionRecord[]) => {
       const ids = copyIds(records);
       for (let i = 0; i < ids.length; i += DELETE_AT_ONCE) await done(api.copies.delete.$post({ json: { ids: ids.slice(i, i + DELETE_AT_ONCE) } }));
     },
-    (queries, records) => showDeleted(queries, copyIds(records)),
-  );
+    onSuccess: (_result, records) => afterChange(queries, () => showDeleted(queries, copyIds(records))),
+    // Some or all can be gone already: only the answer got lost, or a later request failed.
+    onError: () => afterChange(queries),
+  });
+}
 /** Copies per request, which can't be larger than a megabyte. When one fails, trying again starts over: deleting twice is fine. */
 const DELETE_AT_ONCE = 10_000;
 const copyIds = (records: CollectionRecord[]) => records.flatMap(({ copies }) => copies.map(({ id }) => id));
