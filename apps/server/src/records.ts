@@ -1,5 +1,5 @@
 import type { AddRecord, CollectionRecord, Copy, CopyFields, NewCopy, RecordPage } from "@vinylkrate/shared";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
 import { copies, releases } from "./db/schema.ts";
 import { AppError } from "./errors.ts";
@@ -101,7 +101,9 @@ export async function updateCopy(db: Conn, id: string, fields: CopyFields): Prom
   if (updated.length === 0) throw notFound();
 }
 
-/** Deletes a copy, and its record when it was the last one and nobody wants another. Deleting it twice is fine. */
-export async function deleteCopy(db: Db, id: string): Promise<void> {
-  await db.batch([db.delete(copies).where(eq(copies.id, id)), deleteUnusedReleases(db)]);
+/** Deletes copies, and the records nobody has a copy of any more or wants. Deleting them twice is fine. */
+export async function deleteCopies(db: Db, ids: string[]): Promise<void> {
+  // As one value: a whole collection is more than SQLite takes in a list.
+  const chosen = sql`(select value from json_each(${JSON.stringify(ids)}))`;
+  await db.batch([db.delete(copies).where(inArray(copies.id, chosen)), deleteUnusedReleases(db)]);
 }

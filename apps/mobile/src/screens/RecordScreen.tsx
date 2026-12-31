@@ -4,22 +4,41 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { inReleaseOrder } from "../artists.ts";
+import { confirmDelete } from "../confirmDelete.ts";
 import { circleIn, Cover } from "../Cover.tsx";
 import { bySide, count, formatDate, formatPrice, known, playingTime, withOriginal } from "../format.ts";
 import { useOpenArtist, useOpenRecord } from "../open.ts";
 import { openLink } from "../openLink.ts";
-import { useDiscogsCover, useRecordPage, useRecords } from "../queries.ts";
-import { Section, Waiting } from "../Screen.tsx";
+import { useDeleteRecords, useDiscogsCover, useRecordPage, useRecords } from "../queries.ts";
+import { Section, useBackToTabs, Waiting } from "../Screen.tsx";
+import { stay, useBackButton } from "../useBackButton.ts";
 
 export function RecordScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { data: record, complete, error, refetch } = useRecordPage(id);
-  return record ? <RecordDetails record={record} complete={complete} error={error} onRetry={refetch} /> : <Waiting error={error} onRetry={refetch} />;
+  // Here and not in the details: those go when a record is deleted before its page has loaded, and nothing would go back then.
+  const remove = useDeleteRecords();
+  useBackButton(remove.isPending ? stay : undefined);
+  return record ? (
+    <RecordDetails record={record} complete={complete} error={error} onRetry={refetch} remove={remove} />
+  ) : (
+    <Waiting error={error} onRetry={refetch} />
+  );
 }
 
-function RecordDetails({ record, complete, error, onRetry }: { record: RecordPage; complete: boolean; error: Error | null; onRetry: () => void }) {
+interface RecordDetailsProps {
+  record: RecordPage;
+  complete: boolean;
+  error: Error | null;
+  onRetry: () => void;
+  remove: ReturnType<typeof useDeleteRecords>;
+}
+
+function RecordDetails({ record, complete, error, onRetry, remove }: RecordDetailsProps) {
   const router = useRouter();
   const openArtist = useOpenArtist();
+  // Not one screen back: the same record can be open further down.
+  const back = useBackToTabs();
   const { width } = useWindowDimensions();
   const { id, title, artist, copies, tracks } = record;
   const discogsCover = useDiscogsCover(id, record.cover === null && !record.coverPending && record.source === "discogs");
@@ -28,9 +47,27 @@ function RecordDetails({ record, complete, error, onRetry }: { record: RecordPag
   const facts = [withOriginal(known(record.year, record.country), record), record.genres.join(", "), minutes === null ? "" : `${minutes} min`].filter(Boolean);
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={[styles.screen, { backgroundColor: record.color ?? color.card }]}>
+    // Nothing else opens while it is being deleted: going back afterwards would close that instead.
+    <SafeAreaView
+      pointerEvents={remove.isPending ? "none" : "auto"}
+      edges={["top", "left", "right"]}
+      style={[styles.screen, { backgroundColor: record.color ?? color.card }]}
+    >
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} style={styles.back} />
+        <View style={styles.header}>
+          <IconButton icon="back" label="Back" onPress={() => router.back()} />
+          <IconButton
+            icon="trash"
+            label="Delete this record"
+            disabled={remove.isPending}
+            onPress={() => confirmDelete([record], () => remove.mutate([record], { onSuccess: back }))}
+          />
+        </View>
+        {remove.error && (
+          <Text variant="small" role="alert">
+            {remove.error.message}
+          </Text>
+        )}
         {/* The record stays on screen when loading it again fails. */}
         {error && (
           <Text variant="small" role="alert">
@@ -237,7 +274,7 @@ function Credits({ record, discogsCover }: { record: RecordPage; discogsCover: b
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 60, gap: space.xl, overflow: "hidden" },
-  back: { marginLeft: -10, marginBottom: -space.l },
+  header: { flexDirection: "row", justifyContent: "space-between", marginHorizontal: -10, marginBottom: -space.l },
   disc: { position: "absolute" },
   center: { alignItems: "center", justifyContent: "center" },
   what: { gap: space.xs },

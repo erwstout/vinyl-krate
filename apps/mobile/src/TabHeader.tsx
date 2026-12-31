@@ -27,6 +27,8 @@ export interface TabTitleProps {
   order: string;
   /** Changes that. Without it the order can't change. */
   onOrder?: () => void;
+  /** In place of the order: something to do with the list. */
+  action?: { label: string; onPress: () => void };
   /** Beside the title. */
   children?: ReactNode;
   /** What went wrong loading the list again. It stays on screen. */
@@ -34,7 +36,7 @@ export interface TabTitleProps {
 }
 
 /** The top of a tab. As high on each, also while it loads, so nothing under it moves. */
-export function TabTitle({ title, order, onOrder, children, error }: TabTitleProps) {
+export function TabTitle({ title, order, onOrder, action, children, error }: TabTitleProps) {
   const text = (
     <Text variant="small" tone="muted">
       {order}
@@ -47,7 +49,13 @@ export function TabTitle({ title, order, onOrder, children, error }: TabTitlePro
           <Text variant="title" style={styles.title}>
             {title}
           </Text>
-          {onOrder ? (
+          {action ? (
+            <Pressable role="button" onPress={action.onPress} hitSlop={10} style={styles.order}>
+              <Text variant="small" style={styles.action}>
+                {action.label}
+              </Text>
+            </Pressable>
+          ) : onOrder ? (
             <Pressable role="button" aria-label={`Sorting: ${order}`} onPress={onOrder} hitSlop={10} style={styles.order}>
               {text}
               <Icon name="down" size={15} color={color.textMuted} />
@@ -75,5 +83,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   text: { flex: 1 },
   title: { fontSize: 30, lineHeight: 34 },
+  action: { color: color.accent, fontWeight: "600" },
   order: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 30, alignSelf: "flex-start" },
 });
