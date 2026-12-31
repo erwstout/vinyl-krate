@@ -3,7 +3,7 @@
 # this file on install. It only adds a start script to the published image.
 name: VinylKrate
 # The published VinylKrate image to install. The Release workflow keeps it current.
-version: "0.5.0"
+version: "0.5.1"
 slug: vinylkrate
 description: Your vinyl record collection, on your own server. Needs the VinylKrate Android app.
 url: https://github.com/erwstout/vinyl-krate

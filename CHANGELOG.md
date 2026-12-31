@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1](https://github.com/erwstout/vinyl-krate/compare/v0.5.0...v0.5.1) (2026-12-31)
+
+### Bug Fixes
+
+* **deps:** bump @react-native-community/datetimepicker ([#26](https://github.com/erwstout/vinyl-krate/issues/26)) ([306a42c](https://github.com/erwstout/vinyl-krate/commit/306a42c71f7d0369083cef835a25881ac0472571))
+
 ## [0.5.0](https://github.com/erwstout/vinyl-krate/compare/v0.4.0...v0.5.0) (2026-12-31)
 
 ### Features
