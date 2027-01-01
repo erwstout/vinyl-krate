@@ -27,7 +27,7 @@ import {
   wantsSchema,
   z,
 } from "@vinylkrate/shared";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { afterChange } from "./afterChange.ts";
 import { type Api, done, read } from "./api.ts";
 import { isKept } from "./kept.ts";
@@ -36,7 +36,8 @@ import { MINUTE, SECOND } from "./time.ts";
 import { useConnection } from "./Session.tsx";
 
 /** While the server looks for a cover, asks again after `wait`. */
-const whileCoverPending = (records: CollectionRecord[] | undefined, wait: number) => (records?.some(({ coverPending }) => coverPending) ? wait : false);
+const whileCoverPending = (records: { coverPending: boolean }[] | undefined, wait: number) =>
+  records?.some(({ coverPending }) => coverPending) ? wait : false;
 
 /** How long the large lists count as fresh. Without it every screen that opens loads them again, over whatever signal a store has. Changes made here always do. */
 const LIST_FRESH = MINUTE;
@@ -79,7 +80,7 @@ export function useWants() {
   const { api } = useConnection();
   return useQuery({
     ...wantsOptions(api),
-    refetchInterval: ({ state: { data } }) => (data?.some(({ coverPending }) => coverPending) ? 15 * SECOND : false),
+    refetchInterval: ({ state: { data } }) => whileCoverPending(data, 15 * SECOND),
   });
 }
 
@@ -90,11 +91,22 @@ export function useRecord(id: number) {
     // Not kept for longer than usual: "Your copy" starts from it, and would save old values.
     queryKey: ["records", id],
     queryFn: () => read(api.records[":id"].$get({ param: { id: String(id) } }), recordPageSchema),
+    staleTime: LIST_FRESH,
     refetchInterval: ({ state: { data } }) => (data?.detailsPending ? 15 * SECOND : whileCoverPending(data && [data], 5 * SECOND)),
   });
 }
 
-/** The same to look at, not to change: until the server has sent it, or when it can't, this is what the list has of the record. */
+/**
+ * Whether a form can start from what is loaded. Not from something older: saving
+ * would undo what others changed since. Once open, the form stays while that ages.
+ */
+export function useFreshStart({ isStale }: { isStale: boolean }): boolean {
+  const [ready, setReady] = useState(!isStale);
+  if (!ready && !isStale) setReady(true);
+  return ready;
+}
+
+/** A record to look at, not to change: until the server has sent it, or when it can't, this is what the list has of the record. */
 export function useRecordPage(id: number) {
   const { data: records } = useRecords();
   const { data, error, refetch } = useRecord(id);
@@ -163,7 +175,8 @@ export type LookupQuery = { q: string } | { barcode: string };
 
 export const lookupOptions = (api: Api, query: LookupQuery) => ({
   queryKey: ["lookup", query],
-  queryFn: () => read(api.lookups.$get({ query }), lookupResultSchema),
+  // With the signal, a search for what was typed before ends, and the next one doesn't wait behind it.
+  queryFn: ({ signal }: { signal: AbortSignal }) => read(api.lookups.$get({ query }, { init: { signal } }), lookupResultSchema),
   // With a problem there may be more next time.
   staleTime: ({ state: { data } }: Query<LookupResult>) => (data?.problem ? 0 : 10 * MINUTE),
 });
@@ -179,8 +192,9 @@ export function useAlbumPressings({ source, albumId, artist }: Album, enabled: b
   const { api } = useConnection();
   return useQuery({
     queryKey: ["pressings", source, albumId],
-    queryFn: async (): Promise<Pressing[]> => {
-      const pressings = await read(api.lookups[":source"][":album"].pressings.$get({ param: { source, album: albumId! } }), albumPressingsSchema);
+    queryFn: async ({ signal }): Promise<Pressing[]> => {
+      const answer = api.lookups[":source"][":album"].pressings.$get({ param: { source, album: albumId! } }, { init: { signal } });
+      const pressings = await read(answer, albumPressingsSchema);
       return pressings.map((pressing) => ({ ...pressing, artist }));
     },
     enabled: enabled && albumId !== null,

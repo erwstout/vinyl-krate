@@ -1,11 +1,11 @@
 import type { ArtistPhoto as Photo } from "@vinylkrate/shared";
-import { Button, space, Text } from "@vinylkrate/ui";
-import { useRouter } from "expo-router";
+import { Text } from "@vinylkrate/ui";
 import { useMemo } from "react";
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArtistPhoto, Fade } from "../ArtistPhoto.tsx";
 import { type Artist, listArtists } from "../artists.ts";
+import { Empty } from "../Empty.tsx";
 import { useOpenArtist } from "../open.ts";
 import { count } from "../format.ts";
 import { useArtistPhotos, useRecords } from "../queries.ts";
@@ -20,7 +20,6 @@ const SMALL = 236;
 
 /** Everyone in the collection, edge to edge. Whoever has the most records is shown large. */
 export function ArtistsScreen() {
-  const router = useRouter();
   const { width } = useWindowDimensions();
   const { data: records, error, refetch } = useRecords();
   const photos = useArtistPhotos();
@@ -35,17 +34,7 @@ export function ArtistsScreen() {
       {/* The artists stay on screen when loading them again fails, and without photos there are covers. */}
       <TabTitle title={artists.length > 0 ? count(artists.length, "artist") : "Artists"} order="Most records first" error={records && problem} />
       {!records && <Waiting error={error} onRetry={refetch} />}
-      {records && artists.length === 0 && (
-        <View style={[styles.empty, { paddingBottom: tabBar }]}>
-          <Text variant="title" style={styles.centered}>
-            Nobody here yet
-          </Text>
-          <Text tone="muted" style={styles.centered}>
-            Whoever made the records in your collection shows up here.
-          </Text>
-          <Button label="Search for a record" icon="search" onPress={() => router.push("/search")} style={styles.add} />
-        </View>
-      )}
+      {records && artists.length === 0 && <Empty title="Nobody here yet" text="Whoever made the records in your collection shows up here." />}
       {artists.length > 0 && (
         <FlatList
           showsVerticalScrollIndicator={false}
@@ -109,7 +98,4 @@ const styles = StyleSheet.create({
   caption: { position: "absolute", left: 12, right: 12, bottom: 11 },
   name: { fontSize: 20, lineHeight: 22, letterSpacing: -0.3 },
   nameLarge: { fontSize: 34, lineHeight: 36 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.m, padding: space.l },
-  centered: { textAlign: "center" },
-  add: { alignSelf: "stretch", marginTop: space.s },
 });

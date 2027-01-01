@@ -47,9 +47,13 @@ export class ConnectionError extends Error {
 /** How long to wait for Home Assistant, unless the platform says otherwise. */
 export const TIMEOUT_MS = 15_000;
 
-/** fetch that gives up after a while, says so in words, and leaves the phone's own cookies out. For text, not files. */
+/** fetch that gives up after a while, says so in words, and leaves the phone's own cookies out. `init.signal` ends it earlier. For text, not files. */
 export async function send(platform: Platform, url: string, init: RequestInit = {}): Promise<Response> {
   const abort = new AbortController();
+  // By hand: Hermes may not have AbortSignal.any.
+  const cancel = () => abort.abort();
+  if (init.signal?.aborted) cancel();
+  init.signal?.addEventListener("abort", cancel);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -70,6 +74,7 @@ export async function send(platform: Platform, url: string, init: RequestInit = 
     throw new ConnectionError("unreachable", "Home Assistant didn't answer. Check your connection and the address.");
   } finally {
     clearTimeout(timer);
+    init.signal?.removeEventListener("abort", cancel);
   }
 }
 

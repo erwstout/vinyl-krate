@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { Form, usePrice } from "../Form.tsx";
 import { PressingList } from "../PressingList.tsx";
-import { useDeleteWant, useUpdateWant, useWants } from "../queries.ts";
+import { useDeleteWant, useFreshStart, useUpdateWant, useWants } from "../queries.ts";
 import { Screen, Waiting } from "../Screen.tsx";
 import { toAlbum } from "../wantlist.ts";
 
@@ -13,9 +13,7 @@ import { toAlbum } from "../wantlist.ts";
 export function WantScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { data: wants, isStale, error, refetch } = useWants();
-  // Starting from an older list, saving would undo what others changed since. Once open, the form stays while the list ages.
-  const [ready, setReady] = useState(!isStale);
-  if (!ready && !isStale) setReady(true);
+  const ready = useFreshStart({ isStale });
   if (!wants || !ready) return <Waiting error={error} onRetry={refetch} />;
   const want = wants.find((one) => one.id === id);
   return want ? <WantForm want={want} /> : <GoneWant />;

@@ -168,6 +168,34 @@ describe("requests through ingress", () => {
     expect((await home.fetch("/api/connection")).status).toBe(200);
   });
 
+  it("ends a search nobody waits for any more", async () => {
+    const login = await logIn();
+    let reached = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let ended = false;
+    const slow = testPlatform({
+      fetch: (url, init) => {
+        if (!url.includes("/api/lookups")) return fetch(url, init);
+        return new Promise((_, reject) => {
+          init.signal?.addEventListener("abort", () => {
+            ended = true;
+            reject(new Error("Aborted"));
+          });
+          reached();
+        });
+      },
+    });
+    const leave = new AbortController();
+    const api = createApi(new HomeAssistant(slow, login));
+    const answer = done(api.lookups.$get({ query: { q: "fathom" } }, { init: { signal: leave.signal } }));
+    await waiting;
+    leave.abort();
+    await expect(answer).rejects.toThrow();
+    expect(ended).toBe(true);
+  });
+
   it("stops waiting for a socket that says nothing", async () => {
     class Silent extends EventTarget {
       close() {}

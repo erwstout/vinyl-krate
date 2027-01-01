@@ -15,14 +15,14 @@ import { Button, Chip, color, space, Text, TextField } from "@vinylkrate/ui";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { randomUUID } from "expo-crypto";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { type Chosen, useChecking } from "../Checking.tsx";
 import { choices } from "../collection.ts";
 import { Form, usePrice } from "../Form.tsx";
 import { formatDate, known, toDate, toIso, withOriginal } from "../format.ts";
 import { useOpenRecord } from "../open.ts";
-import { useAddCopy, useAddRecord, useDeleteCopy, useRecord, useRecords, useUpdateCopy } from "../queries.ts";
+import { useAddCopy, useAddRecord, useDeleteCopy, useFreshStart, useRecord, useRecords, useUpdateCopy } from "../queries.ts";
 import { Screen, useBackToTabs, Waiting } from "../Screen.tsx";
 
 /**
@@ -54,8 +54,10 @@ function NewRecord({ chosen }: { chosen: Chosen }) {
 }
 
 function OwnedRecord({ recordId, copyId }: { recordId: number; copyId?: string }) {
-  const { data: record, error, refetch } = useRecord(recordId);
-  if (!record) return <Waiting error={error} onRetry={refetch} />;
+  const { data: record, isStale, error, refetch } = useRecord(recordId);
+  const ready = useFreshStart({ isStale });
+  // A new copy starts empty, so for that an older record will do.
+  if (!record || (copyId && !ready)) return <Waiting error={error} onRetry={refetch} />;
   const copy = record.copies.find(({ id }) => id === copyId);
   if (copy) return <ExistingCopy record={record} copy={copy} />;
   return copyId ? <GoneCopy /> : <AnotherCopy record={record} />;
@@ -116,7 +118,7 @@ interface CopyFormProps {
 }
 
 function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProps) {
-  const { data: records = [] } = useRecords();
+  const { data: records } = useRecords();
   // Made once, so trying again after a lost answer doesn't add a second copy.
   const [id] = useState(() => copy?.id ?? randomUUID());
   const [fields, setFields] = useState<CopyFields>(() => {
@@ -126,7 +128,8 @@ function CopyForm({ about, copy, saving, error, onSave, onDelete }: CopyFormProp
   });
   const price = usePrice(fields.paidCents);
   const set = (change: Partial<CopyFields>) => setFields((now) => ({ ...now, ...change }));
-  const { crates } = choices(records);
+  // Goes through the whole collection, so not for every letter typed.
+  const { crates } = useMemo(() => choices(records ?? []), [records]);
   const boughtOn = fields.boughtOn ? formatDate(fields.boughtOn) : "Pick a day";
 
   const save = () => {

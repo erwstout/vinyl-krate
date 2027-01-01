@@ -19,6 +19,8 @@ const config: ExpoConfig = {
     versionCode: Number(process.env.VINYLKRATE_BUILD || 1),
     // A backup would put the Home Assistant login in the person's Google account.
     allowBackup: false,
+    // Expo's template asks for these. The app never draws over others and keeps its files in its own folder.
+    blockedPermissions: ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"],
     adaptiveIcon: {
       backgroundColor: "#0D0E12",
       foregroundImage: "./assets/android-adaptive-foreground.png",

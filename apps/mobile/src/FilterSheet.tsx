@@ -3,7 +3,7 @@ import { Button, Chip } from "@vinylkrate/ui";
 import { StyleSheet } from "react-native";
 import { choices, decadeName, type Filters, filterRecords, noFilters, type Sort, sorts } from "./collection.ts";
 import { count } from "./format.ts";
-import { Group, Sheet } from "./Sheet.tsx";
+import { Group, Sheet, SortGroup } from "./Sheet.tsx";
 
 interface FilterSheetProps {
   records: CollectionRecord[];
@@ -13,8 +13,6 @@ interface FilterSheetProps {
   onFilters: (filters: Filters) => void;
   onClose: () => void;
 }
-
-const isSort = (name: string): name is Sort => name in sorts;
 
 export function FilterSheet({ records, sort, filters, onSort, onFilters, onClose }: FilterSheetProps) {
   const { genres, decades, crates } = choices(records);
@@ -30,13 +28,7 @@ export function FilterSheet({ records, sort, filters, onSort, onFilters, onClose
         </>
       }
     >
-      <Group name="Sort by">
-        {Object.keys(sorts)
-          .filter(isSort)
-          .map((name) => (
-            <Chip key={name} label={sorts[name]} selected={sort === name} onPress={() => onSort(name)} />
-          ))}
-      </Group>
+      <SortGroup sorts={sorts} sort={sort} onSort={onSort} />
       {genres.length > 0 && (
         <Group name="Genre">
           {genres.map((genre) => (
