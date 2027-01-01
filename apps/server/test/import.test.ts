@@ -408,6 +408,17 @@ describe("the details of imported records", () => {
     expect((await database.db.select().from(releases).where(eq(releases.id, found!.id)).get())?.coverCheckedAt).toBeNull();
   });
 
+  it("lead to a search for covers, also when the rest can't be looked up", async () => {
+    const { database, lookups, review, add } = await server([item(1, { release: 404 }), item(2, { release: 405 })]);
+    await review();
+    await add();
+    const status = vi.spyOn(lookups, "discogsStatus");
+    status.mockResolvedValueOnce({ username: "erin" }).mockRejectedValueOnce(new Error("disk I/O error"));
+    const onFound = vi.fn();
+    await new DetailsFinder({ db: database.db, lookups, onFound }).run();
+    expect(onFound).toHaveBeenCalledOnce();
+  });
+
   it("keep the ID it was imported with, and a cover that was found", async () => {
     // Discogs answers with another ID after merging two entries.
     const { database, lookups, review, add, records } = await server([item(1, { release: 800 })], { "/releases/800": discogsRelease });

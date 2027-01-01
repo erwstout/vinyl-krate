@@ -33,6 +33,10 @@ export const withoutQueryValues = (err: unknown): unknown => (err instanceof Dri
 /** A caught value's message, safe to log, store or show. Use this one on the server, not `@vinylkrate/shared`'s. */
 export const errorMessage = (err: unknown): string => messageOf(withoutQueryValues(err));
 
+/** Node leaves the message empty when it tried several addresses of a host: what went wrong with each is inside. */
+const causeMessage = (cause: unknown): string =>
+  cause instanceof AggregateError && !cause.message ? [...new Set(cause.errors.map(errorMessage))].join(", ") : errorMessage(cause);
+
 /**
  * A caught value's message with what is underneath it, for the log only:
  * "Discogs didn't answer (fetch failed: getaddrinfo ENOTFOUND api.discogs.com)".
@@ -41,7 +45,7 @@ export function errorReason(err: unknown): string {
   const causes: string[] = [];
   // A few levels are plenty, and a cause can point back at itself.
   for (let cause = err instanceof AppError ? err.cause : undefined; cause !== undefined && causes.length < 3; ) {
-    causes.push(errorMessage(cause));
+    causes.push(causeMessage(cause));
     cause = cause instanceof Error ? cause.cause : undefined;
   }
   return causes.length > 0 ? `${errorMessage(err)} (${causes.join(": ")})` : errorMessage(err);

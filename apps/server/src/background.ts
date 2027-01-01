@@ -109,16 +109,10 @@ export abstract class ListJob<Item, Key extends string | number> extends Backgro
   }
 
   protected async work(): Promise<void> {
-    await this.handleAll();
-  }
-
-  /** Returns how many were done. */
-  protected async handleAll(): Promise<number> {
     const tried = new Set<Key>();
     /** In a row, by source. */
     const failures = new Map<string, number>();
     const canTry = (item: Item) => !tried.has(this.keyOf(item)) && (failures.get(this.sourceOf(item)) ?? 0) < GIVE_UP_AFTER;
-    let done = 0;
     while (!this.stopped) {
       const item = this.failed.last(await this.waiting(), (one) => this.keyOf(one)).find(canTry);
       if (item === undefined) break;
@@ -129,13 +123,11 @@ export abstract class ListJob<Item, Key extends string | number> extends Backgro
         await this.handle(item);
         failures.delete(source);
         this.failed.delete(key);
-        done++;
       } catch (err) {
         failures.set(source, (failures.get(source) ?? 0) + 1);
         this.failed.add(key);
         log.warn(`${this.failure(item)}: ${errorReason(err)}`);
       }
     }
-    return done;
   }
 }

@@ -29,6 +29,8 @@ export interface DetailsFinderOptions {
  */
 export class DetailsFinder extends ListJob<Waiting, number> {
   private readonly options: DetailsFinderOptions;
+  /** Whether this run got any answer. */
+  private found = false;
 
   constructor(options: DetailsFinderOptions) {
     super("Looking up imported records", TRY_AGAIN);
@@ -36,7 +38,13 @@ export class DetailsFinder extends ListJob<Waiting, number> {
   }
 
   protected override async work(): Promise<void> {
-    if ((await this.handleAll()) > 0) this.options.onFound?.();
+    this.found = false;
+    try {
+      await super.work();
+    } finally {
+      // Also when the rest failed: what was found can lead to a cover.
+      if (this.found) this.options.onFound?.();
+    }
   }
 
   protected async waiting(): Promise<Waiting[]> {
@@ -69,6 +77,7 @@ export class DetailsFinder extends ListJob<Waiting, number> {
     if (!details) {
       // Gone from Discogs, or unreadable. What the import knew stays.
       await db.update(releases).set({ detailsPending: false }).where(eq(releases.id, id));
+      this.found = true;
       return;
     }
     // Its ID stays too: Discogs answers with another one after merging two entries, and that one can be here already.
@@ -89,5 +98,6 @@ export class DetailsFinder extends ListJob<Waiting, number> {
         .set({ coverCheckedAt: null })
         .where(and(eq(releases.id, id), isNull(releases.cover))),
     ]);
+    this.found = true;
   }
 }
