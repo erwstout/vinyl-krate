@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type Api, createApi } from "./api.ts";
 import { HomeAssistant } from "./homeAssistant/HomeAssistant.ts";
@@ -45,6 +46,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // Another login replaces it, and never shows what isn't from its own Home Assistant.
     }
+    // The pictures say what is in the collection too.
+    Promise.all([Image.clearMemoryCache(), Image.clearDiskCache()]).catch(() => {});
   }, [queries]);
 
   const connect = useCallback(

@@ -1,5 +1,5 @@
 import type { Want } from "@vinylkrate/shared";
-import { Button, Chip, color, IconButton, space, Text } from "@vinylkrate/ui";
+import { color, IconButton, space, Text } from "@vinylkrate/ui";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, View } from "react-native";
@@ -7,16 +7,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useChecking } from "../Checking.tsx";
 import { Cover } from "../Cover.tsx";
 import { choosePressing } from "../choosePressing.ts";
+import { Empty } from "../Empty.tsx";
 import { isKept } from "../kept.ts";
 import { useWants } from "../queries.ts";
 import { Waiting } from "../Screen.tsx";
-import { Group, Sheet } from "../Sheet.tsx";
+import { Sheet, SortGroup } from "../Sheet.tsx";
 import { TAB_EDGES, useTabBarSpace } from "../TabBar.tsx";
 import { TabTitle } from "../TabHeader.tsx";
 import { usePullRefresh } from "../usePullRefresh.tsx";
 import { lookingFor, shelve, toAlbum, type WantSort, wantSorts } from "../wantlist.ts";
-
-const isWantSort = (name: string): name is WantSort => name in wantSorts;
 
 export function WantlistScreen() {
   const router = useRouter();
@@ -41,15 +40,7 @@ export function WantlistScreen() {
       </TabTitle>
       {!wants && <Waiting error={error} onRetry={refetch} />}
       {wants?.length === 0 && (
-        <View style={[styles.empty, { paddingBottom: tabBar }]}>
-          <Text variant="title" style={styles.centered}>
-            Nothing to find
-          </Text>
-          <Text tone="muted" style={styles.centered}>
-            Search for a record you’re after and press “Want it”. It leaves this list once you add it to your collection.
-          </Text>
-          <Button label="Search for a record" icon="search" onPress={add} style={styles.search} />
-        </View>
+        <Empty title="Nothing to find" text="Search for a record you’re after and press “Want it”. It leaves this list once you add it to your collection." />
       )}
       {wants && wants.length > 0 && (
         <SectionList
@@ -73,21 +64,14 @@ export function WantlistScreen() {
       )}
       {choosing && (
         <Sheet title="Sort" onClose={() => setChoosing(false)}>
-          <Group name="Sort by">
-            {Object.keys(wantSorts)
-              .filter(isWantSort)
-              .map((name) => (
-                <Chip
-                  key={name}
-                  label={wantSorts[name]}
-                  selected={sort === name}
-                  onPress={() => {
-                    setSort(name);
-                    setChoosing(false);
-                  }}
-                />
-              ))}
-          </Group>
+          <SortGroup
+            sorts={wantSorts}
+            sort={sort}
+            onSort={(name) => {
+              setSort(name);
+              setChoosing(false);
+            }}
+          />
         </Sheet>
       )}
     </SafeAreaView>
@@ -160,7 +144,4 @@ const styles = StyleSheet.create({
   gotIt: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 22, backgroundColor: color.surface },
   gotItLabel: { fontWeight: "600" },
   pressed: { opacity: 0.7 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.m, padding: space.l },
-  centered: { textAlign: "center" },
-  search: { alignSelf: "stretch", marginTop: space.s },
 });

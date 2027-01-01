@@ -1,4 +1,4 @@
-import { color, IconButton, space, Text } from "@vinylkrate/ui";
+import { Chip, color, IconButton, space, Text } from "@vinylkrate/ui";
 import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -41,6 +41,17 @@ export function Group({ name, children }: { name: string; children: ReactNode })
       </Text>
       <View style={styles.chips}>{children}</View>
     </View>
+  );
+}
+
+/** The ways to sort a list, by name. */
+export function SortGroup<T extends string>({ sorts, sort, onSort }: { sorts: Record<T, string>; sort: T; onSort: (sort: T) => void }) {
+  return (
+    <Group name="Sort by">
+      {(Object.keys(sorts) as T[]).map((name) => (
+        <Chip key={name} label={sorts[name]} selected={sort === name} onPress={() => onSort(name)} />
+      ))}
+    </Group>
   );
 }
 
