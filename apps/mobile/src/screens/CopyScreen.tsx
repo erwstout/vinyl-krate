@@ -54,10 +54,10 @@ function NewRecord({ chosen }: { chosen: Chosen }) {
 }
 
 function OwnedRecord({ recordId, copyId }: { recordId: number; copyId?: string }) {
-  const { data: record, isStale, error, refetch } = useRecord(recordId);
+  const { data: record, isStale, isFetching, error, refetch } = useRecord(recordId);
   const ready = useFreshStart({ isStale });
   // A new copy starts empty, so for that an older record will do.
-  if (!record || (copyId && !ready)) return <Waiting error={error} onRetry={refetch} />;
+  if (!record || (copyId && !ready)) return <Waiting error={isFetching ? null : error} onRetry={refetch} />;
   const copy = record.copies.find(({ id }) => id === copyId);
   if (copy) return <ExistingCopy record={record} copy={copy} />;
   return copyId ? <GoneCopy /> : <AnotherCopy record={record} />;

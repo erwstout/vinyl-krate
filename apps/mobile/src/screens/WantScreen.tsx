@@ -12,9 +12,9 @@ import { toAlbum } from "../wantlist.ts";
 /** What someone is looking for exactly. */
 export function WantScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
-  const { data: wants, isStale, error, refetch } = useWants();
+  const { data: wants, isStale, isFetching, error, refetch } = useWants();
   const ready = useFreshStart({ isStale });
-  if (!wants || !ready) return <Waiting error={error} onRetry={refetch} />;
+  if (!wants || !ready) return <Waiting error={isFetching ? null : error} onRetry={refetch} />;
   const want = wants.find((one) => one.id === id);
   return want ? <WantForm want={want} /> : <GoneWant />;
 }
