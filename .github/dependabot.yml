@@ -3,10 +3,14 @@
 # Please see the documentation for all configuration options:
 # https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
+# GitHub reads this file from main only. Version updates collect on release/next
+# like any other change (see README → Releasing). Security updates always go to
+# main, and entries with a target-branch don't apply to them.
 version: 2
 updates:
   - package-ecosystem: "npm" # See documentation for possible values
     directory: "/"
+    target-branch: "release/next"
     schedule:
       interval: "weekly"
     # Give a bad release a few days to be found. Also keeps clear of pnpm's own
@@ -20,15 +24,18 @@ updates:
       prefix-development: "chore"
       include: "scope"
     # Expo picks the versions of React Native and its packages: they move together
-    # with `npx expo install --fix` when the app moves to a new SDK.
+    # with `npx expo install --fix` when the app moves to a new SDK. That covers
+    # community packages too, such as @react-native-community/datetimepicker. The
+    # full list is bundledNativeModules.json in the expo package: one that no
+    # pattern here matches, such as jest-expo, needs its own line once it's used.
+    # Keep in step with the security entry below.
     ignore:
       - dependency-name: "expo*"
       - dependency-name: "@expo/*"
       - dependency-name: "react"
       - dependency-name: "react-dom"
       - dependency-name: "@types/react"
-      - dependency-name: "react-native*"
-      - dependency-name: "@react-native/*"
+      - dependency-name: "*react-native*"
     # Majors stay on their own, so each can be read and tested. Runtime and dev
     # bumps stay apart too: only runtime ones ship a release.
     groups:
@@ -39,11 +46,31 @@ updates:
         dependency-type: "development"
         update-types: ["minor", "patch"]
 
+  # npm security updates only (the limit of 0 turns version updates off). Without
+  # this they would lose the "fix" that ships them, and the ignore list.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "fix"
+      prefix-development: "chore"
+      include: "scope"
+    ignore:
+      - dependency-name: "expo*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "@types/react"
+      - dependency-name: "*react-native*"
+
   # Actions are pinned by commit SHA: this moves the pins to new releases.
   - package-ecosystem: "github-actions"
     directories:
       - "/"
       - "/.github/actions/setup"
+    target-branch: "release/next"
     schedule:
       interval: "weekly"
     cooldown:
@@ -59,6 +86,7 @@ updates:
   # moves that.
   - package-ecosystem: "docker"
     directory: "/"
+    target-branch: "release/next"
     schedule:
       interval: "weekly"
     commit-message:
