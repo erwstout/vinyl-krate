@@ -1,11 +1,9 @@
 import { type ArtistPhotos, groupByArtist } from "@vinylkrate/shared";
 import { desc, eq, exists, inArray } from "drizzle-orm";
-import { BackgroundJob, Failures, GIVE_UP_AFTER } from "./background.ts";
+import { ListJob } from "./background.ts";
 import { linkedSubjects } from "./covers.ts";
 import type { Db } from "./db/client.ts";
 import { artists, copies, releases } from "./db/schema.ts";
-import { errorMessage } from "./errors.ts";
-import { log } from "./log.ts";
 import { downloadPicture, type PictureStore } from "./pictures.ts";
 import type { MusicBrainz } from "./sources/musicbrainz.ts";
 import { commonsPhotoName, type Wikimedia } from "./sources/wikimedia.ts";
@@ -13,6 +11,12 @@ import { HOUR } from "./time.ts";
 
 type Release = Pick<typeof releases.$inferSelect, "source" | "sourceId" | "albumId" | "barcodes" | "artist" | "title" | "fetchedAt">;
 type Found = Pick<typeof artists.$inferInsert, "photo" | "thumb" | "credit">;
+
+/** An artist to look for, by artistKey. */
+interface Waiting {
+  key: string;
+  records: Release[];
+}
 
 /** How many of someone's records to look up to learn who they are. */
 const RECORDS_TO_TRY = 3;
@@ -35,9 +39,8 @@ export interface PhotoFinderOptions {
  * on Wikimedia Commons. It is asked about the record, not the name: names are
  * shared, and the wrong person is worse than no photo.
  */
-export class PhotoFinder extends BackgroundJob {
+export class PhotoFinder extends ListJob<Waiting, string> {
   private readonly options: PhotoFinderOptions;
-  private readonly failed = new Failures<string>();
   private searching = false;
 
   constructor(options: PhotoFinderOptions) {
@@ -72,41 +75,35 @@ export class PhotoFinder extends BackgroundJob {
     };
   }
 
-  protected async work(): Promise<void> {
-    const { db } = this.options;
-    const tried = new Set<string>();
-    let failures = 0;
+  protected override async work(): Promise<void> {
     this.searching = true;
     try {
-      while (!this.stopped && failures < GIVE_UP_AFTER) {
-        // Asked again each time: records come and go during a long search.
-        const next = this.failed.last(await this.waiting(), ({ key }) => key).find(({ key }) => !tried.has(key));
-        if (!next) return;
-        const { key, records } = next;
-        tried.add(key);
-        // From before the search: details that arrive during it weren't used.
-        const checkedAt = new Date().toISOString();
-        try {
-          const row = { ...((await this.find(records)) ?? { photo: null, thumb: null, credit: null }), checkedAt };
-          await db
-            .insert(artists)
-            .values({ key, ...row })
-            .onConflictDoUpdate({ target: artists.key, set: row });
-          failures = 0;
-          this.failed.delete(key);
-        } catch (err) {
-          failures++;
-          this.failed.add(key);
-          log.warn(`No answer yet about a photo of an artist with ${records.length} records: ${errorMessage(err)}`);
-        }
-      }
+      await super.work();
     } finally {
       this.searching = false;
     }
   }
 
+  protected keyOf({ key }: Waiting): string {
+    return key;
+  }
+
+  protected failure({ records }: Waiting): string {
+    return `No answer yet about a photo of an artist with ${records.length} records`;
+  }
+
+  protected async handle({ key, records }: Waiting): Promise<void> {
+    // From before the search: details that arrive during it weren't used.
+    const checkedAt = new Date().toISOString();
+    const row = { ...((await this.find(records)) ?? { photo: null, thumb: null, credit: null }), checkedAt };
+    await this.options.db
+      .insert(artists)
+      .values({ key, ...row })
+      .onConflictDoUpdate({ target: artists.key, set: row });
+  }
+
   /** The artists still to look for, with their records, newest first. Those with the most records are at the top of the app's list, so they go first. */
-  private async waiting(): Promise<{ key: string; records: Release[] }[]> {
+  protected async waiting(): Promise<Waiting[]> {
     const checked = new Map((await this.options.db.select().from(artists)).map((row) => [row.key, row]));
     return [...(await this.collected())]
       .map(([key, records]) => ({ key, records }))

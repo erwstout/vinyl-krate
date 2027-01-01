@@ -20,8 +20,9 @@ export class SourceError extends AppError {
   /** The source's own HTTP status, if it answered. */
   readonly answered: number | null;
 
-  constructor(message: string, answered: number | null = null) {
-    super(message, 502);
+  /** `cause`: what went wrong underneath, for the log. */
+  constructor(message: string, answered: number | null = null, cause?: unknown) {
+    super(message, 502, { cause });
     this.answered = answered;
   }
 
@@ -41,7 +42,7 @@ export class PartialAnswer<Item> extends SourceError {
   readonly found: Item[];
 
   constructor(found: Item[], why: SourceError) {
-    super(why.message, why.answered);
+    super(why.message, why.answered, why.cause);
     this.found = found;
   }
 }
@@ -109,7 +110,9 @@ export class SourceClient {
     try {
       json = JSON.parse(new TextDecoder().decode(await readBytes(res, MAX_ANSWER_BYTES)));
     } catch (err) {
-      throw err instanceof TooLargeError ? new SourceError(`${name}'s answer was too large`, res.status) : new SourceError(`${name}'s answer was cut off`);
+      throw err instanceof TooLargeError
+        ? new SourceError(`${name}'s answer was too large`, res.status)
+        : new SourceError(`${name}'s answer was cut off`, null, err);
     }
     const parsed = schema.safeParse(json);
     if (!parsed.success) throw new SourceError(`${name} sent something VinylKrate can't read`, res.status);
@@ -159,8 +162,8 @@ export class SourceClient {
         headers: { "User-Agent": userAgent, Accept: "application/json", ...headers },
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-    } catch {
-      throw new SourceError(`${name} didn't answer`);
+    } catch (err) {
+      throw new SourceError(`${name} didn't answer`, null, err);
     }
   }
 }

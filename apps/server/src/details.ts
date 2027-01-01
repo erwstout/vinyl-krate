@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { BackgroundJob, Failures, GIVE_UP_AFTER } from "./background.ts";
+import { ListJob } from "./background.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
 import { errorMessage } from "./errors.ts";
@@ -9,6 +9,11 @@ import { SourceError } from "./sources/client.ts";
 import { MINUTE } from "./time.ts";
 
 const TRY_AGAIN = 10 * MINUTE;
+
+interface Waiting {
+  id: number;
+  sourceId: string;
+}
 
 export interface DetailsFinderOptions {
   db: Db;
@@ -22,44 +27,39 @@ export interface DetailsFinderOptions {
  * the background: Discogs allows one call a second. What is left goes on after
  * a restart, or once Discogs answers again.
  */
-export class DetailsFinder extends BackgroundJob {
+export class DetailsFinder extends ListJob<Waiting, number> {
   private readonly options: DetailsFinderOptions;
-  private readonly failed = new Failures<number>();
 
   constructor(options: DetailsFinderOptions) {
     super("Looking up imported records", TRY_AGAIN);
     this.options = options;
   }
 
-  protected async work(): Promise<void> {
-    const { db, lookups, onFound } = this.options;
-    const waiting = await db
+  protected override async work(): Promise<void> {
+    if ((await this.handleAll()) > 0) this.options.onFound?.();
+  }
+
+  protected async waiting(): Promise<Waiting[]> {
+    const { db, lookups } = this.options;
+    const rows = await db
       .select({ id: releases.id, sourceId: releases.sourceId })
       .from(releases)
       .where(and(eq(releases.detailsPending, true), eq(releases.source, "discogs")))
       .orderBy(desc(releases.id));
     // Without a token they wait until there is one.
-    if (waiting.length === 0 || (await lookups.discogsStatus()).username === null) return;
-    let failures = 0;
-    let found = 0;
-    for (const { id, sourceId } of this.failed.last(waiting, (record) => record.id)) {
-      if (this.stopped || failures >= GIVE_UP_AFTER) break;
-      if (sourceId === null) continue;
-      try {
-        await this.find(id, sourceId);
-        this.failed.delete(id);
-        failures = 0;
-        found++;
-      } catch (err) {
-        this.failed.add(id);
-        failures++;
-        log.warn(`No details yet for record ${id}: ${errorMessage(err)}`);
-      }
-    }
-    if (found > 0) onFound?.();
+    if (rows.length === 0 || (await lookups.discogsStatus()).username === null) return [];
+    return rows.flatMap(({ id, sourceId }) => (sourceId === null ? [] : [{ id, sourceId }]));
   }
 
-  private async find(id: number, sourceId: string): Promise<void> {
+  protected keyOf({ id }: Waiting): number {
+    return id;
+  }
+
+  protected failure({ id }: Waiting): string {
+    return `No details yet for record ${id}`;
+  }
+
+  protected async handle({ id, sourceId }: Waiting): Promise<void> {
     const { db, lookups } = this.options;
     const details = await lookups.discogsRelease(sourceId).catch((err: unknown) => {
       if (!(err instanceof SourceError && err.unreadable)) throw err;

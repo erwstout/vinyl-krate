@@ -199,6 +199,27 @@ describe("finding a cover", () => {
     find.stop();
   });
 
+  it("keeps the cover of a record added while it is still clearing out files", async () => {
+    const { find, store, dir } = await finder({
+      "discogs.com/release/900": { relations: [{ release: { id: PRESSING } }] },
+      "/front-": jpeg(picture(20, 60, 160)),
+    });
+    const keepOnly = store.keepOnly.bind(store);
+    const cleaned = new Promise<void>((done) => {
+      store.keepOnly = async (used) => {
+        // Long enough for a search that doesn't wait.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const missing = await keepOnly(used);
+        done();
+        return missing;
+      };
+    });
+    find.start();
+    await Promise.all([find.run(), cleaned]);
+    find.stop();
+    expect(readdirSync(dir)).toHaveLength(1);
+  });
+
   it("clears out files no record uses when it starts", async () => {
     const { find, store, dir, database } = await finder({}, { coverCheckedAt: "2026-01-01T00:00:00Z" });
     const [cover, thumb] = [await store.save(picture(1, 2, 3)), await store.save(picture(3, 2, 1))];

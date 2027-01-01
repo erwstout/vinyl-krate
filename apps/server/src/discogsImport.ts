@@ -15,7 +15,7 @@ import {
 import { eq } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
 import { copies, releases } from "./db/schema.ts";
-import { AppError, errorMessage } from "./errors.ts";
+import { AppError, errorReason } from "./errors.ts";
 import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
 import { getSetting, setSetting } from "./settings.ts";
@@ -76,7 +76,7 @@ export class DiscogsImporter {
       this.reading = reading;
       void this.readAll(reading, discogs, username)
         .catch((err: unknown) => {
-          log.warn(`Reading the Discogs collection failed: ${errorMessage(err)}`);
+          log.warn(`Reading the Discogs collection failed: ${errorReason(err)}`);
           reading.problem = err instanceof AppError ? err.message : "Something went wrong on the server";
         })
         .finally(() => {

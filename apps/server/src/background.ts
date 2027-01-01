@@ -1,4 +1,4 @@
-import { errorMessage } from "./errors.ts";
+import { errorMessage, errorReason } from "./errors.ts";
 import { log } from "./log.ts";
 
 /**
@@ -32,11 +32,17 @@ export abstract class BackgroundJob {
   private readonly name: string;
   private readonly interval: number;
   private timer: NodeJS.Timeout | null = null;
+  /** Ends when `prepare` has. */
+  private ready: Promise<void> = Promise.resolve();
 
   constructor(name: string, interval: number) {
     this.name = name;
     this.interval = interval;
-    this.run = oneAtATime(name, () => this.work());
+    this.run = oneAtATime(name, async () => {
+      // Someone can ask before the cleaning up is done, and it would delete the new picture.
+      await this.ready;
+      await this.work();
+    });
   }
 
   protected abstract work(): Promise<void>;
@@ -45,9 +51,8 @@ export abstract class BackgroundJob {
   protected async prepare(): Promise<void> {}
 
   start(): void {
-    void this.prepare()
-      .catch((err: unknown) => log.warn(`${this.name}: couldn't clean up first: ${errorMessage(err)}`))
-      .then(() => this.run());
+    this.ready = this.prepare().catch((err: unknown) => log.warn(`${this.name}: couldn't clean up first: ${errorMessage(err)}`));
+    void this.run();
     this.timer = setInterval(() => void this.run(), this.interval);
     this.timer.unref();
   }
@@ -59,13 +64,13 @@ export abstract class BackgroundJob {
 }
 
 /** After this many failures in a row a source is down or busy, not the thing asked about odd. */
-export const GIVE_UP_AFTER = 3;
+const GIVE_UP_AFTER = 3;
 
 /**
  * Remembers what failed, until a restart. Those go last the next time, the
  * longest ago first, so a few that always fail never keep the others waiting.
  */
-export class Failures<Key extends string | number> {
+class Failures<Key extends string | number> {
   private readonly keys = new Set<Key>();
 
   add(key: Key): void {
@@ -80,5 +85,57 @@ export class Failures<Key extends string | number> {
   last<T>(waiting: T[], keyOf: (item: T) => Key): T[] {
     const byKey = new Map(waiting.map((item) => [keyOf(item), item]));
     return [...waiting.filter((item) => !this.keys.has(keyOf(item))), ...[...this.keys].flatMap((key) => byKey.get(key) ?? [])];
+  }
+}
+
+/**
+ * A background job that goes through a list, one item at a time. The list is
+ * asked for again each time: what someone just added goes before the rest of a
+ * long import. An item gets one try each time the job runs.
+ */
+export abstract class ListJob<Item, Key extends string | number> extends BackgroundJob {
+  private readonly failed = new Failures<Key>();
+
+  /** What is still to do, in order. */
+  protected abstract waiting(): Promise<Item[]>;
+  protected abstract keyOf(item: Item): Key;
+  /** Does one. Throws when it is worth another try later. */
+  protected abstract handle(item: Item): Promise<void>;
+  /** For the log, when it failed: "No details yet for record 7". */
+  protected abstract failure(item: Item): string;
+  /** Who is asked about it. When one is down, the items for another go on. */
+  protected sourceOf(_item: Item): string {
+    return "";
+  }
+
+  protected async work(): Promise<void> {
+    await this.handleAll();
+  }
+
+  /** Returns how many were done. */
+  protected async handleAll(): Promise<number> {
+    const tried = new Set<Key>();
+    /** In a row, by source. */
+    const failures = new Map<string, number>();
+    const canTry = (item: Item) => !tried.has(this.keyOf(item)) && (failures.get(this.sourceOf(item)) ?? 0) < GIVE_UP_AFTER;
+    let done = 0;
+    while (!this.stopped) {
+      const item = this.failed.last(await this.waiting(), (one) => this.keyOf(one)).find(canTry);
+      if (item === undefined) break;
+      const key = this.keyOf(item);
+      const source = this.sourceOf(item);
+      tried.add(key);
+      try {
+        await this.handle(item);
+        failures.delete(source);
+        this.failed.delete(key);
+        done++;
+      } catch (err) {
+        failures.set(source, (failures.get(source) ?? 0) + 1);
+        this.failed.add(key);
+        log.warn(`${this.failure(item)}: ${errorReason(err)}`);
+      }
+    }
+    return done;
   }
 }
