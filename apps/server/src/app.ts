@@ -10,7 +10,7 @@ import { pinoLogger } from "hono-pino";
 import { type Env, identifyCaller } from "./caller.ts";
 import type { Database } from "./db/client.ts";
 import type { DiscogsImporter } from "./discogsImport.ts";
-import { AppError } from "./errors.ts";
+import { AppError, errorReason } from "./errors.ts";
 import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
 import type { PhotoFinder } from "./photos.ts";
@@ -90,7 +90,11 @@ export type ApiRoutes = ReturnType<typeof createApi>;
 export function createApp(options: AppOptions) {
   const app = new Hono<Env>();
   app.onError((err, c) => {
-    if (err instanceof AppError) return c.json(err.body(), err.status);
+    if (err instanceof AppError) {
+      // Without this the log only says that it failed. Path only: a query string can hold a search.
+      if (err.status === 502) log.warn(`${c.req.method} ${c.req.path} failed: ${errorReason(err)}`);
+      return c.json(err.body(), err.status);
+    }
     // Hono's own, such as a body that isn't JSON.
     if (err instanceof HTTPException) return c.json({ error: err.message } satisfies ApiErrorBody, err.status);
     log.error({ err }, `${c.req.method} ${c.req.path} failed`);
@@ -106,7 +110,8 @@ export function createApp(options: AppOptions) {
         reqId: false,
         onReqBindings: () => ({}),
         onResBindings: () => ({}),
-        onResLevel: (c) => (c.res.status >= 500 ? "error" : "debug"),
+        // A 502 is a source that didn't help, which has its own line: see onError.
+        onResLevel: (c) => (c.res.status >= 500 && c.res.status !== 502 ? "error" : "debug"),
         onResMessage: (c) => `${c.req.method} ${c.req.path} ${c.res.status}`,
       },
     }),

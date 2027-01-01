@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { INGRESS_ADDRESS } from "../src/caller.ts";
-import { testApp } from "./helpers.ts";
+import { log } from "../src/log.ts";
+import { fakeFetch, testApp } from "./helpers.ts";
 
 /** The Node server's bindings for a call from `remoteAddress`. */
 const from = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress } } });
@@ -96,4 +97,15 @@ it("shows a page in Home Assistant's sidebar", async () => {
   const res = await app.request("/", {}, ingress);
   expect(res.headers.get("content-type")).toMatch(/text\/html/);
   expect(await res.text()).toContain("VinylKrate app on your phone");
+});
+
+it("logs why a source couldn't help, but tells the phone only that it didn't, and never logs the search", async () => {
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+  const unreachable = new TypeError("fetch failed", { cause: new Error("getaddrinfo ENOTFOUND musicbrainz.org") });
+  const app = await testApp({ homeAssistant: false, fetch: fakeFetch({ "/": unreachable }).fetch });
+  const res = await app.request("http://localhost/api/lookups?q=night+ferry");
+  expect(res.status).toBe(502);
+  expect(await res.json()).toEqual({ error: "MusicBrainz didn't answer" });
+  expect(warn.mock.calls).toEqual([["GET /api/lookups failed: MusicBrainz didn't answer (fetch failed: getaddrinfo ENOTFOUND musicbrainz.org)"]]);
+  warn.mockRestore();
 });

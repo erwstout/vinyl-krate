@@ -73,6 +73,6 @@ export async function downloadPicture(
     throw new SourceError(`${from} answered with an error (${res.status})`, res.status);
   } catch (err) {
     if (err instanceof TooLargeError) return null;
-    throw err instanceof SourceError ? err : new SourceError(`${from} didn't answer`);
+    throw err instanceof SourceError ? err : new SourceError(`${from} didn't answer`, null, err);
   }
 }

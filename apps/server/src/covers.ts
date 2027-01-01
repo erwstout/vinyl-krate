@@ -1,10 +1,8 @@
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
-import { BackgroundJob, Failures, GIVE_UP_AFTER } from "./background.ts";
+import { ListJob } from "./background.ts";
 import { coverColor } from "./coverColor.ts";
 import type { Db } from "./db/client.ts";
 import { releases } from "./db/schema.ts";
-import { errorMessage } from "./errors.ts";
-import { log } from "./log.ts";
 import { downloadPicture, type PictureStore } from "./pictures.ts";
 import { SourceError } from "./sources/client.ts";
 import { COVER_ART_ARCHIVE, type CoverSubject, type MusicBrainz } from "./sources/musicbrainz.ts";
@@ -28,9 +26,8 @@ export interface CoverFinderOptions {
  * its pictures. A record without a cover there is left without one; a search
  * that fails is tried again within the hour.
  */
-export class CoverFinder extends BackgroundJob {
+export class CoverFinder extends ListJob<{ id: number }, number> {
   private readonly options: CoverFinderOptions;
-  private readonly failed = new Failures<number>();
 
   constructor(options: CoverFinderOptions) {
     super("Looking for covers", HOUR);
@@ -52,34 +49,31 @@ export class CoverFinder extends BackgroundJob {
     }
   }
 
-  protected async work(): Promise<void> {
+  /** The newest first. */
+  protected waiting(): Promise<{ id: number }[]> {
+    return this.options.db.select({ id: releases.id }).from(releases).where(isNull(releases.coverCheckedAt)).orderBy(desc(releases.id));
+  }
+
+  protected keyOf({ id }: { id: number }): number {
+    return id;
+  }
+
+  protected failure({ id }: { id: number }): string {
+    return `No answer yet about the cover for record ${id}`;
+  }
+
+  protected async handle({ id }: { id: number }): Promise<void> {
     const { db } = this.options;
-    const tried = new Set<number>();
-    let failures = 0;
-    while (!this.stopped && failures < GIVE_UP_AFTER) {
-      // The newest first, asked again each time: a record someone just added goes before the rest of a long import.
-      const waiting = await db.select({ id: releases.id }).from(releases).where(isNull(releases.coverCheckedAt)).orderBy(desc(releases.id));
-      const next = this.failed.last(waiting, ({ id }) => id).find(({ id }) => !tried.has(id));
-      if (!next) return;
-      tried.add(next.id);
-      const release = await db.select().from(releases).where(eq(releases.id, next.id)).get();
-      if (!release) continue;
-      try {
-        const found = await this.find(release);
-        const same = eq(releases.id, release.id);
-        await db
-          .update(releases)
-          .set({ ...found, coverCheckedAt: new Date().toISOString() })
-          // Finding nothing says nothing when an import's details came in meanwhile: they can hold the barcode.
-          .where(found ? same : and(same, eq(releases.fetchedAt, release.fetchedAt)));
-        failures = 0;
-        this.failed.delete(release.id);
-      } catch (err) {
-        failures++;
-        this.failed.add(release.id);
-        log.warn(`No answer yet about the cover for record ${release.id}: ${errorMessage(err)}`);
-      }
-    }
+    const same = eq(releases.id, id);
+    const release = await db.select().from(releases).where(same).get();
+    // Deleted meanwhile.
+    if (!release) return;
+    const found = await this.find(release);
+    await db
+      .update(releases)
+      .set({ ...found, coverCheckedAt: new Date().toISOString() })
+      // Finding nothing says nothing when an import's details came in meanwhile: they can hold the barcode.
+      .where(found ? same : and(same, eq(releases.fetchedAt, release.fetchedAt)));
   }
 
   private async find(release: Release): Promise<{ cover: string; thumb: string; color: string | null } | null> {

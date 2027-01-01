@@ -60,4 +60,19 @@ describe("an album's first year", () => {
     await find.run();
     expect(await years()).toEqual([1974, null, null, null]);
   });
+
+  it("is looked up for a record someone just added before the rest of an import", async () => {
+    const asked: string[] = [];
+    const { find, add } = await finder({
+      "/masters/": (url) => {
+        asked.push(url.pathname);
+        // Started here: a query runs when it is awaited.
+        if (asked.length === 1) void (async () => await add("discogs", "4"))();
+        return { year: 1974 };
+      },
+    });
+    for (const album of ["1", "2", "3"]) await add("discogs", album);
+    await find.run();
+    expect(asked).toEqual(["/masters/3", "/masters/4", "/masters/2", "/masters/1"]);
+  });
 });
